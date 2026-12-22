@@ -10,3 +10,37 @@ import '../../widgets/fields/password_field.dart';
 import '../../widgets/layout/logo_lockup.dart';
 import '../../widgets/layout/page_heading.dart';
 import '../../widgets/text_link.dart';
+//_________________________IMPORTS_________________________
+
+
+
+
+class SignInScreen extends StatefulWidget
+{
+  @override
+  State <SignInScreen> createState()=>_SignInScreen();
+}
+
+class _SignInScreen extends State<SignInScreen> {
+  @override
+  Widget build(context)
+  {
+    return Scaffold
+    (
+      body:SafeArea
+      (
+        child: SingleChildScrollView
+        (
+          child:Column
+          (
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: 
+            [
+              Text("Testing Sign in")
+            ],
+          )
+        )
+      )
+    );
+  }
+}
