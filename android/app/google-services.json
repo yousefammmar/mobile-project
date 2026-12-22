@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "641549880606",
+    "project_id": "torque-auto-care-bb9c4",
+    "storage_bucket": "torque-auto-care-bb9c4.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:641549880606:android:457c7c18e2978026400d0f",
+        "android_client_info": {
+          "package_name": "com.example.torque_auto_care"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDeG4QxWqMuKAmWjilcTCYyCap8MPVXMn4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -5,3 +5,19 @@ import 'package:flutter/material.dart';
 import 'core/routing/app_router.dart';
 import 'core/routing/role_gate.dart';
 import 'core/theme/app_theme.dart';
+
+
+class TorqueAutoCareApp extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: 'Torque Auto Care',
+      home: Scaffold(
+        body: Center(
+          child: Text('Welcome to Torque Auto Care'),
+        ),
+      ),
+    );
+  }
+}
