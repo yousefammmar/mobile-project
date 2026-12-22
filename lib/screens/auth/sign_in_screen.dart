@@ -1,6 +1,7 @@
 // Yousef (Task 1) | Screen 20 | Widgets p. 31 | Firebase p. 2 | Sign in for all roles and offer password reset.
 
 import 'package:flutter/material.dart';
+import 'package:torque_auto_care/widgets/torque_logo.dart';
 
 import '../../core/utils/validators.dart';
 import '../../services/auth_service.dart';
@@ -24,25 +25,66 @@ class SignInScreen extends StatefulWidget
 }
 
 class _SignInScreen extends State<SignInScreen> {
+  final TextEditingController emailController=TextEditingController();
+  final TextEditingController passwordController=TextEditingController();
+  @override 
+  void dispose()
+  {
+    emailController.dispose();
+    passwordController.dispose();
+    super.dispose();
+  }
   @override
   Widget build(context)
   {
-    return Scaffold
-    (
-      body:SafeArea
-      (
-        child: SingleChildScrollView
-        (
-          child:Column
-          (
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: 
-            [
-              Text("Testing Sign in")
-            ],
-          )
-        )
-      )
-    );
+    return Scaffold(
+    backgroundColor: AppColors.background,
+    body: SafeArea(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.symmetric(
+          horizontal: 21,
+          vertical: 32,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            //logo
+            LogoLockup(),
+            SizedBox(height:50),
+            //Text
+            Text
+            (
+              'Sign In',
+              style:AppTextStyles.heading,
+            ),
+            SizedBox(height:10),
+            Text
+            (
+              'Customers, managers and mechanics all sign in here. '
+              'You will see the screens that match your account.',
+              style: AppTextStyles.description,
+            ),
+            //Email
+            SizedBox(height:20),
+            AppTextField
+            (
+              label: 'Email', 
+              hint: 'Enter your email', 
+              controller: emailController,
+              keyboardType: TextInputType.emailAddress,
+            ),
+            //Password
+            SizedBox(height:20),
+            AppTextField
+            (
+              label: 'Password', 
+              hint: 'Enter your password', 
+              controller: passwordController
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
   }
 }

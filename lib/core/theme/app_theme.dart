@@ -1,6 +1,7 @@
 // Yousef (Task 1) | Screens 1–21 | Widgets pp. 11–32 (theme p. 6) | Build ThemeData from the shared colours and type styles. | Shared with Joanne, Member 3, Member 4
 
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import 'app_colors.dart';
 import 'app_text_styles.dart';
@@ -8,6 +9,9 @@ import 'app_text_styles.dart';
 class AppTheme {
   static final ThemeData light = ThemeData(
     useMaterial3: true,
+
+    // Default font
+    fontFamily: GoogleFonts.inter().fontFamily,
 
     // Main colors
     primaryColor: AppColors.primary,
@@ -24,11 +28,16 @@ class AppTheme {
 
     // Text
     textTheme: TextTheme(
+      headlineLarge: AppTextStyles.heading,
       headlineMedium: AppTextStyles.heading,
+      titleLarge: AppTextStyles.logo,
       titleMedium: AppTextStyles.title,
+      bodyLarge: AppTextStyles.body,
       bodyMedium: AppTextStyles.body,
       bodySmall: AppTextStyles.small,
+      labelLarge: AppTextStyles.button,
       labelMedium: AppTextStyles.label,
+      labelSmall: AppTextStyles.section,
     ),
 
     // App bar
@@ -46,6 +55,7 @@ class AppTheme {
       filled: true,
       fillColor: AppColors.white,
       hintStyle: AppTextStyles.hint,
+      labelStyle: AppTextStyles.label,
       contentPadding: EdgeInsets.symmetric(
         horizontal: 16,
         vertical: 18,
@@ -106,6 +116,7 @@ class AppTheme {
         backgroundColor: AppColors.white,
         foregroundColor: AppColors.ink,
         minimumSize: Size(64, 58),
+        textStyle: AppTextStyles.button,
         side: BorderSide(
           color: AppColors.lightGrey,
         ),
