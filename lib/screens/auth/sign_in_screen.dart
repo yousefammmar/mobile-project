@@ -10,6 +10,8 @@ import '../../widgets/fields/password_field.dart';
 import '../../widgets/layout/logo_lockup.dart';
 import '../../widgets/layout/page_heading.dart';
 import '../../widgets/text_link.dart';
+import '../../core/theme/app_colors.dart';//style
+import '../../core/theme/app_text_styles.dart';//style
 //_________________________IMPORTS_________________________
 
 
