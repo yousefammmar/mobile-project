@@ -75,7 +75,7 @@ class _SignInScreen extends State<SignInScreen> {
             ),
             //Password
             SizedBox(height:20),
-            AppTextField
+            PasswordField
             (
               label: 'Password', 
               hint: 'Enter your password', 
