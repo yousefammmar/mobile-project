@@ -7,6 +7,8 @@ import '../../widgets/fields/app_text_field.dart';
 import '../../widgets/fields/password_field.dart';
 import '../../widgets/layout/logo_lockup.dart';
 import '../../widgets/text_link.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import '../../services/auth_service.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
@@ -25,12 +27,17 @@ class _SignInScreen extends State<SignInScreen>
 {
   //Key
   final GlobalKey<FormState> formKey = GlobalKey<FormState>();
-  //Controllers
-  final TextEditingController emailController =
-      TextEditingController();
 
-  final TextEditingController passwordController =
-      TextEditingController();
+  //Controllers
+  final TextEditingController emailController = TextEditingController();
+
+  final TextEditingController passwordController = TextEditingController();
+
+  //Firebase Authentication
+  final AuthService authService = AuthService();
+
+  //Loading
+  bool isLoading = false;
 
   //Dispose
   @override
@@ -41,12 +48,167 @@ class _SignInScreen extends State<SignInScreen>
     super.dispose();
   }
   //sign in
-  void signIn()
+  Future <void> signIn() async
   {
-    if(formKey.currentState!.validate())
+    if(isLoading || !formKey.currentState!.validate())
     {
-      debugPrint("Validation successful");
-      //firebase later
+      return;
+    }
+    setState(() 
+    {
+      isLoading=true;
+    });
+    try
+    {
+      User? user = await authService.signIn(
+        emailController.text,
+        passwordController.text,
+      );
+
+      if(!mounted) return;
+
+      if(user != null)
+      {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Signed in successfully'),
+            backgroundColor: AppColors.success,
+          ),
+        );
+
+        //Role-based navigation later
+      }
+    }
+    on FirebaseAuthException catch(error)
+    {
+      if(!mounted) return;
+      //testing the error on firebase 
+      debugPrint('Firebase Error Code: ${error.code}');
+      debugPrint('Firebase Error Message: ${error.message}');
+      String message;
+      switch(error.code)
+      {
+        case 'user-not-found':
+        case 'wrong-password':
+        case 'invalid-credential':
+          message = 'Incorrect email or password';
+          break;
+
+        case 'invalid-email':
+          message = 'Invalid email address';
+          break;
+
+        case 'user-disabled':
+          message = 'This account has been disabled';
+          break;
+
+        case 'too-many-requests':
+          message = 'Too many attempts. Please try again later';
+          break;
+
+        case 'network-request-failed':
+          message = 'Check your internet connection';
+          break;
+
+        default:
+          message = 'Unable to sign in';
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+    catch(error)
+    {
+      if(!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Something went wrong'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+    finally
+    {
+      if(mounted)
+      {
+        setState(() 
+        {
+          isLoading=false;
+        });
+      }
+    }
+  }
+  //Forgot Password
+  Future<void> forgotPassword() async
+  {
+    String email = emailController.text.trim();
+
+    //Validate email
+    String? error = Validators.email(email);
+
+    if(error != null)
+    {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error),
+          backgroundColor: Colors.red,
+        ),
+      );
+
+      return;
+    }
+
+    try
+    {
+      await authService.resetPassword(email);
+
+      if(!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'If an account exists, a password reset email has been sent.',
+          ),
+          backgroundColor: AppColors.success,
+        ),
+      );
+    }
+
+    on FirebaseAuthException catch(error)
+    {
+      if(!mounted) return;
+
+      String message;
+
+      switch(error.code)
+      {
+        case 'invalid-email':
+          message = 'Invalid email address';
+          break;
+
+        case 'too-many-requests':
+          message = 'Please try again later';
+          break;
+
+        case 'network-request-failed':
+          message = 'Check your internet connection';
+          break;
+
+        default:
+          message = 'Unable to process your request';
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: Colors.red,
+        ),
+      );
     }
   }
   //widget
@@ -134,10 +296,7 @@ class _SignInScreen extends State<SignInScreen>
                         TextLink
                         (
                           text: 'Forgot your password?',
-                          onPressed: ()
-                          {
-                            debugPrint('Forgot password pressed');
-                          },
+                          onPressed: forgotPassword,
                         ),
                       ],
                     ),
