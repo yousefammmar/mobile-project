@@ -10,7 +10,7 @@ import '../../widgets/text_link.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
-
+import '../../core/utils/validators.dart';
 //_________________________IMPORTS_________________________
 
 class SignInScreen extends StatefulWidget
@@ -23,6 +23,8 @@ class SignInScreen extends StatefulWidget
 
 class _SignInScreen extends State<SignInScreen>
 {
+  //Key
+  final GlobalKey<FormState> formKey = GlobalKey<FormState>();
   //Controllers
   final TextEditingController emailController =
       TextEditingController();
@@ -38,7 +40,16 @@ class _SignInScreen extends State<SignInScreen>
     passwordController.dispose();
     super.dispose();
   }
-
+  //sign in
+  void signIn()
+  {
+    if(formKey.currentState!.validate())
+    {
+      debugPrint("Validation successful");
+      //firebase later
+    }
+  }
+  //widget
   @override
   Widget build(BuildContext context)
   {
@@ -54,121 +65,123 @@ class _SignInScreen extends State<SignInScreen>
             horizontal: 21,
             vertical: 32,
           ),
-
-          child: Column
+          child:Form
           (
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children:
-            [
-              Expanded
-              (
-                child: SingleChildScrollView
+            key:formKey,
+            child: Column
+            (
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children:
+              [
+                Expanded
                 (
-                  child: Column
+                  child: SingleChildScrollView
                   (
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Column
+                    (
+                      crossAxisAlignment: CrossAxisAlignment.start,
 
-                    children:
-                    [
-                      //Logo
-                      LogoLockup(),
+                      children:
+                      [
+                        //Logo
+                        LogoLockup(),
 
-                      SizedBox(height: 50),
+                        SizedBox(height: 50),
 
-                      //Title
-                      Text
-                      (
-                        'Sign in',
-                        style: AppTextStyles.heading,
-                      ),
+                        //Title
+                        Text
+                        (
+                          'Sign in',
+                          style: AppTextStyles.heading,
+                        ),
 
-                      SizedBox(height: 10),
+                        SizedBox(height: 10),
 
-                      //Description
-                      Text
-                      (
-                        'Customers, managers and mechanics all sign in here. '
-                        'You will see the screens that match your account.',
-                        style: AppTextStyles.description,
-                      ),
+                        //Description
+                        Text
+                        (
+                          'Customers, managers and mechanics all sign in here. '
+                          'You will see the screens that match your account.',
+                          style: AppTextStyles.description,
+                        ),
 
-                      //Email
-                      SizedBox(height: 20),
+                        //Email
+                        SizedBox(height: 20),
 
-                      AppTextField
-                      (
-                        label: 'Email',
-                        hint: 'Enter your email',
-                        controller: emailController,
-                        keyboardType: TextInputType.emailAddress,
-                      ),
+                        AppTextField
+                        (
+                          label: 'Email',
+                          hint: 'Enter your email',
+                          controller: emailController,
+                          keyboardType: TextInputType.emailAddress,
+                          validator: Validators.email,
+                        ),
 
-                      //Password
-                      SizedBox(height: 20),
+                        //Password
+                        SizedBox(height: 20),
 
-                      PasswordField
-                      (
-                        label: 'Password',
-                        hint: 'Enter your password',
-                        controller: passwordController,
-                      ),
+                        PasswordField
+                        (
+                          label: 'Password',
+                          hint: 'Enter your password',
+                          controller: passwordController,
+                          validator:Validators.password
+                        ),
 
-                      //Forgot Password
-                      SizedBox(height: 5),
+                        //Forgot Password
+                        SizedBox(height: 5),
 
-                      TextLink
-                      (
-                        text: 'Forgot your password?',
-                        onPressed: ()
-                        {
-                          debugPrint('Forgot password pressed');
-                        },
-                      ),
-                    ],
+                        TextLink
+                        (
+                          text: 'Forgot your password?',
+                          onPressed: ()
+                          {
+                            debugPrint('Forgot password pressed');
+                          },
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
 
-              //Sign In Button
-              SizedBox(height: 16),
+                //Sign In Button
+                SizedBox(height: 16),
 
-              PrimaryButton
-              (
-                text: 'Sign in',
-                onPressed: ()
-                {
-                  debugPrint('Sign in pressed');
-                },
-              ),
+                PrimaryButton
+                (
+                  text: 'Sign in',
+                  onPressed:signIn,
+                ),
 
-              //Create an account
-              SizedBox(height: 8),
+                //Create an account
+                SizedBox(height: 8),
 
-              Row
-              (
-                mainAxisAlignment: MainAxisAlignment.center,
+                Row
+                (
+                  mainAxisAlignment: MainAxisAlignment.center,
 
-                children:
-                [
-                  Text
-                  (
-                    'New customer?',
-                    style: AppTextStyles.description,
-                  ),
+                  children:
+                  [
+                    Text
+                    (
+                      'New customer?',
+                      style: AppTextStyles.description,
+                    ),
 
-                  SizedBox(width: 5),
+                    SizedBox(width: 5),
 
-                  TextLink
-                  (
-                    text: 'Create an account',
-                    onPressed: ()
-                    {
-                      debugPrint('Create an account pressed');
-                    },
-                  ),
-                ],
-              ),
-            ],
+                    TextLink
+                    (
+                      text: 'Create an account',
+                      onPressed: ()
+                      {
+                        debugPrint('Create an account pressed');
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
