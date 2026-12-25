@@ -10,6 +10,8 @@ import '../../widgets/text_link.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../../services/auth_service.dart';
 
+import 'sign_up_screen.dart';
+
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../core/utils/validators.dart';
@@ -309,6 +311,7 @@ class _SignInScreen extends State<SignInScreen>
                 PrimaryButton
                 (
                   text: 'Sign in',
+                  isLoading: isLoading,
                   onPressed:signIn,
                 ),
 
@@ -334,7 +337,14 @@ class _SignInScreen extends State<SignInScreen>
                       text: 'Create an account',
                       onPressed: ()
                       {
-                        debugPrint('Create an account pressed');
+                        Navigator.push
+                        (
+                          context,
+                          MaterialPageRoute
+                          (
+                            builder:(context) => SignUpScreen(),
+                          )
+                        );
                       },
                     ),
                   ],
