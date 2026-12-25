@@ -12,6 +12,7 @@ import '../../widgets/fields/terms_checkbox.dart';
 import '../../widgets/layout/page_heading.dart';
 import '../../widgets/layout/title_bar.dart';
 import '../../widgets/text_link.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
@@ -41,6 +42,9 @@ class _SignUpScreen extends State<SignUpScreen>
 
   final TextEditingController passwordController = TextEditingController();
 
+  //Firebase Authentication
+  final AuthService authService = AuthService();
+
   //Variables
   bool agreeToTerms = false;
   bool isLoading = false;
@@ -57,17 +61,124 @@ class _SignUpScreen extends State<SignUpScreen>
   }
 
   //Create Account
-  void signUp()
-  {
+  Future<void> signUp()
+  async {
     if(!agreeToTerms || isLoading)
     {
       return;
     }
-    if(formKey.currentState!.validate())
+    //Validate Form
+    if(!formKey.currentState!.validate())
     {
-      debugPrint('Validation successful');
+      return;
+    }
 
-      //Firebase registration later
+    //Start Loading
+    setState(()
+    {
+      isLoading = true;
+    });
+
+    try
+    {
+      //Create Customer Account
+      await authService.signUp(
+        fullName: nameController.text,
+        email: emailController.text,
+        phone: '+962${phoneController.text}',
+        password: passwordController.text,
+        termsAccepted: agreeToTerms,
+      );
+
+      if(!mounted) return;
+
+      //Success Message
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Account created successfully'),
+          backgroundColor: AppColors.success,
+        ),
+      );
+
+      //Return to Sign In
+      Navigator.pop(context);
+    }
+
+    on FirebaseAuthException catch(error)
+    {
+      if(!mounted) return;
+
+      debugPrint('Firebase Error Code: ${error.code}');
+
+      String message;
+
+      switch(error.code)
+      {
+        case 'email-already-in-use':
+          message = 'This email is already registered';
+          break;
+
+        case 'invalid-email':
+          message = 'Invalid email address';
+          break;
+
+        case 'weak-password':
+          message = 'Please enter a stronger password';
+          break;
+
+        case 'network-request-failed':
+          message = 'Check your internet connection';
+          break;
+
+        case 'too-many-requests':
+          message = 'Please try again later';
+          break;
+
+        default:
+          message = 'Unable to create account';
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+
+    on StateError catch(error)
+    {
+      if(!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.message),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+
+    catch(error)
+    {
+      if(!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Something went wrong'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+
+    finally
+    {
+      if(mounted)
+      {
+        setState(()
+        {
+          isLoading = false;
+        });
+      }
     }
   }
 
