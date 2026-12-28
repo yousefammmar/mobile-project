@@ -52,14 +52,49 @@ class AuthService
   {
     User? user = auth.currentUser;
 
+    //Check if user is signed in
     if(user == null)
     {
       return null;
     }
 
+    //Get Firebase Authentication claims
     final token = await user.getIdTokenResult(true);
 
-    return token.claims?['role'] as String?;
+    final role = token.claims?['role'];
+
+    //Get user profile from Firestore
+    final document = await userService.users
+        .doc(user.uid)
+        .get();
+
+    final data = document.data();
+
+    //Check account status
+    if(data == null || data['active'] != true)
+    {
+      return null;
+    }
+
+    //Manager and Mechanic
+    if(role == 'manager' || role == 'mechanic')
+    {
+      if(data['role'] == role)
+      {
+        return role as String;
+      }
+
+      return null;
+    }
+
+    //Customer
+    if((role == null || role == 'customer') &&
+        data['role'] == 'customer')
+    {
+      return 'customer';
+    }
+
+    return null;
   }
   //Sign Up
   Future<void> signUp

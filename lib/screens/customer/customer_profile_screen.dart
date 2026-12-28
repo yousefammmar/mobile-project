@@ -16,3 +16,379 @@ import '../../widgets/avatar.dart';
 import '../../widgets/layout/menu_row.dart';
 import '../../widgets/layout/section_label.dart';
 import '../../widgets/text_link.dart';
+
+class CustomerProfileScreen extends StatefulWidget
+{
+  const CustomerProfileScreen({super.key});
+
+  @override
+  State<CustomerProfileScreen> createState() => _CustomerProfileScreenState();
+}
+
+class _CustomerProfileScreenState extends State<CustomerProfileScreen>
+{
+  final auth = AuthService();
+  final users = UserService();
+  final vehicles = VehicleService();
+  final addresses = AddressService();
+
+  // Keep the same subscriptions when the screen rebuilds.
+  late final Stream<AppUser?> profileStream;
+  late final Stream<List<Vehicle>> vehicleStream;
+  late final Stream<List<Address>> addressStream;
+  bool signingOut = false;
+
+  @override
+  void initState()
+  {
+    super.initState();
+    profileStream = users.getUserStream(users.currentUserId);
+    vehicleStream = vehicles.watchVehicles();
+    addressStream = addresses.watchAddresses();
+  }
+
+  void message(String text)
+  {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> signOut() async
+  {
+    if (signingOut) return;
+    setState(() => signingOut = true);
+    try
+    {
+      // RoleGate returns to Sign In when the session ends.
+      await auth.signOut();
+    }
+    catch (error)
+    {
+      if (!mounted) return;
+      setState(() => signingOut = false);
+      message('Unable to sign out. Please try again.');
+    }
+  }
+
+  Future<void> addVehicle() async
+  {
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _VehicleForm(service: vehicles),
+    );
+    if (saved == true) message('Vehicle added.');
+  }
+
+  Future<void> notifications(bool current) async
+  {
+    final value = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 20),
+          child: SwitchListTile(
+            title: Text('Notifications', style: AppTextStyles.title),
+            subtitle: const Text('Receive updates about your requests.'),
+            value: current,
+            onChanged: (enabled) => Navigator.pop(context, enabled),
+          ),
+        ),
+      ),
+    );
+    if (!mounted || value == null || value == current) return;
+    try
+    {
+      await users.updateNotifications(value);
+      message('Notification preference saved.');
+    }
+    catch (error)
+    {
+      message('Could not save your notification preference.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context)
+  {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      body: SafeArea(
+        child: StreamBuilder<AppUser?>(
+          stream: profileStream,
+          builder: (context, snapshot)
+          {
+            if (signingOut || snapshot.connectionState == ConnectionState.waiting)
+            {
+              return const Center(child: CircularProgressIndicator());
+            }
+
+            final user = snapshot.data;
+            if (snapshot.hasError || user == null || !user.active)
+            {
+              return Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('Unable to load your profile.'),
+                    TextButton(onPressed: signOut, child: const Text('Sign out')),
+                  ],
+                ),
+              );
+            }
+
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+              children: [
+                Row(
+                  children: [
+                    Avatar(
+                      fullName: user.fullName,
+                      size: 64,
+                      backgroundColor: const Color(0xFFE9E5DA),
+                      textColor: AppColors.ink,
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(user.fullName,
+                            style: AppTextStyles.title.copyWith(fontSize: 22)),
+                          const SizedBox(height: 3),
+                          Text(user.email, style: AppTextStyles.small),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+
+                section('MY VEHICLES'),
+                records<Vehicle>(
+                  stream: vehicleStream,
+                  name: 'vehicles',
+                  row: (vehicle) => detail(
+                    Icons.directions_car_outlined,
+                    'Plate ${vehicle.plate}',
+                    vehicle.displayName,
+                  ),
+                  action: ListTile(
+                    onTap: addVehicle,
+                    leading: const Icon(Icons.add, color: AppColors.primary),
+                    minLeadingWidth: 20,
+                    title: Text('Add a vehicle',
+                      style: AppTextStyles.title.copyWith(color: AppColors.primary)),
+                  ),
+                ),
+
+                section('SAVED ADDRESSES'),
+                records<Address>(
+                  stream: addressStream,
+                  name: 'addresses',
+                  row: (address)
+                  {
+                    final street = [address.house.trim(), address.street.trim()]
+                        .where((part) => part.isNotEmpty).join(' ');
+                    final line = [street, address.area.trim()]
+                        .where((part) => part.isNotEmpty).join(', ');
+                    return detail(Icons.location_on_outlined, address.label, line);
+                  },
+                ),
+
+                const SizedBox(height: 16),
+                Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
+                      MenuRow(
+                        icon: Icons.notifications_none_outlined,
+                        title: 'Notifications',
+                        onTap: () => notifications(user.notificationsOn),
+                      ),
+                      MenuRow(
+                        icon: Icons.logout,
+                        title: 'Sign out',
+                        isSignOut: true,
+                        showDivider: false,
+                        trailing: const Icon(Icons.chevron_right,
+                          color: AppColors.toggleGrey),
+                        onTap: signOut,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget section(String title)
+  {
+    return Padding(
+      padding: const EdgeInsets.only(top: 24, bottom: 10),
+      child: Text(title, style: AppTextStyles.label.copyWith(
+        fontSize: 13, letterSpacing: 0.6, color: const Color(0xFF555B66))),
+    );
+  }
+
+  Widget detail(IconData icon, String label, String value)
+  {
+    return ListTile(
+      leading: Icon(icon, color: const Color(0xFF555B66)),
+      minLeadingWidth: 20,
+      title: Text(label, style: AppTextStyles.small),
+      subtitle: Text(value, style: AppTextStyles.title),
+    );
+  }
+
+  // Each list can load or fail independently.
+  Widget records<T>({
+    required Stream<List<T>> stream,
+    required String name,
+    required Widget Function(T) row,
+    Widget? action,
+  })
+  {
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: StreamBuilder<List<T>>(
+        stream: stream,
+        builder: (context, snapshot)
+        {
+          final items = snapshot.data ?? <T>[];
+          return Column(
+            children: [
+              if (snapshot.hasError)
+                ListTile(title: Text('Could not load your $name.'))
+              else if (!snapshot.hasData)
+                const LinearProgressIndicator()
+              else if (items.isEmpty)
+                ListTile(title: Text('No saved $name yet.'))
+              else
+                for (final item in items) ...[
+                  row(item),
+                  if (item != items.last || action != null)
+                    const Divider(height: 1, indent: 16, endIndent: 16),
+                ],
+              if (action != null) action,
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _VehicleForm extends StatefulWidget
+{
+  final VehicleService service;
+  const _VehicleForm({required this.service});
+
+  @override
+  State<_VehicleForm> createState() => _VehicleFormState();
+}
+
+class _VehicleFormState extends State<_VehicleForm>
+{
+  final formKey = GlobalKey<FormState>();
+  final values = <String, String>{};
+  bool saving = false;
+  String? errorText;
+
+  Future<void> save() async
+  {
+    if (saving || !formKey.currentState!.validate()) return;
+    formKey.currentState!.save();
+    setState(()
+    {
+      saving = true;
+      errorText = null;
+    });
+
+    try
+    {
+      await widget.service.addVehicle(Vehicle(
+        id: '', // Firestore generates the document ID.
+        make: values['Make']!,
+        model: values['Model']!,
+        year: int.parse(values['Year']!),
+        plate: values['Plate']!,
+      ));
+      if (mounted) Navigator.pop(context, true);
+    }
+    catch (error)
+    {
+      if (!mounted) return;
+      setState(()
+      {
+        saving = false;
+        errorText = 'Could not save this vehicle. Please try again.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context)
+  {
+    return PopScope(
+      canPop: !saving,
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            20, 24, 20, MediaQuery.viewInsetsOf(context).bottom + 24),
+          child: Form(
+            key: formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Add a vehicle', style: AppTextStyles.title),
+                for (final label in ['Make', 'Model', 'Year', 'Plate']) ...[
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    enabled: !saving,
+                    decoration: InputDecoration(labelText: label),
+                    keyboardType: label == 'Year'
+                        ? TextInputType.number : TextInputType.text,
+                    textInputAction: label == 'Plate'
+                        ? TextInputAction.done : TextInputAction.next,
+                    validator: (input)
+                    {
+                      final value = input?.trim() ?? '';
+                      if (value.isEmpty) return 'Enter the ${label.toLowerCase()}.';
+                      if (value.length > 300) return 'Use 300 characters or fewer.';
+                      if (label == 'Year')
+                      {
+                        final year = int.tryParse(value);
+                        if (year == null || year < 1886 || year > DateTime.now().year + 1)
+                        {
+                          return 'Enter a valid model year.';
+                        }
+                      }
+                      return null;
+                    },
+                    onSaved: (value) => values[label] = value!.trim(),
+                  ),
+                ],
+                if (errorText != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(errorText!,
+                      style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                  ),
+                const SizedBox(height: 20),
+                ElevatedButton(
+                  onPressed: saving ? null : save,
+                  child: Text(saving ? 'Saving…' : 'Save vehicle'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

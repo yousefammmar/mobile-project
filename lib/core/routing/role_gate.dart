@@ -8,6 +8,9 @@ import '../../screens/customer/customer_shell.dart';
 import '../../screens/manager/manager_shell.dart';
 import '../../screens/mechanic/mechanic_shell.dart';
 import '../../services/auth_service.dart';
+import '../../screens/mechanic/mechanic_profile_screen.dart';
+
+import '../../screens/customer/customer_profile_screen.dart';
 
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -157,13 +160,13 @@ class _RoleHomeState extends State<RoleHome>
         switch(role)
         {
           case UserRole.customer:
-            return temporaryScreen('Customer Home');
+            return const CustomerProfileScreen();
 
           case UserRole.manager:
             return temporaryScreen('Manager Dashboard');
 
           case UserRole.mechanic:
-            return temporaryScreen('Mechanic Jobs');
+            return const MechanicProfileScreen();
 
           default:
             return temporaryScreen('Role not assigned');
