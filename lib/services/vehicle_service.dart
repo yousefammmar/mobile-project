@@ -102,4 +102,23 @@ class VehicleService
       document.data()!,
     );
   }
+
+  //Update Vehicle
+  Future<void> updateVehicle(Vehicle vehicle) async
+  {
+    await vehicles.doc(vehicle.id).update(
+      {
+        'make': vehicle.make.trim(),
+        'model': vehicle.model.trim(),
+        'year': vehicle.year,
+        'plate': vehicle.plate.trim(),
+      },
+    );
+  }
+
+  //Delete Vehicle
+  Future<void> deleteVehicle(String vehicleId) async
+  {
+    await vehicles.doc(vehicleId).delete();
+  }
 }

@@ -9,13 +9,10 @@ import '../../models/app_user.dart';
 import '../../models/vehicle.dart';
 import '../../services/address_service.dart';
 import '../../services/auth_service.dart';
-import '../../services/notification_service.dart';
 import '../../services/user_service.dart';
 import '../../services/vehicle_service.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/layout/menu_row.dart';
-import '../../widgets/layout/section_label.dart';
-import '../../widgets/text_link.dart';
 
 class CustomerProfileScreen extends StatefulWidget
 {
@@ -70,15 +67,155 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen>
     }
   }
 
-  Future<void> addVehicle() async
+  //Add or Edit Vehicle
+  Future<void> addVehicle([Vehicle? vehicle]) async
   {
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => _VehicleForm(service: vehicles),
+      builder: (_) => _VehicleForm(
+        service: vehicles,
+        vehicle: vehicle,
+      ),
     );
-    if (saved == true) message('Vehicle added.');
+
+    if(saved == true)
+    {
+      message(
+        vehicle == null
+            ? 'Vehicle added successfully'
+            : 'Vehicle updated successfully',
+      );
+    }
+  }
+
+  //Delete Vehicle
+  Future<void> deleteVehicle(Vehicle vehicle) async
+  {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context)
+      {
+        return AlertDialog
+        (
+          title: Text('Delete vehicle?'),
+
+          content: Text(
+            'Are you sure you want to delete '
+            '${vehicle.displayName}?\n\n'
+            'Plate: ${vehicle.plate}\n\n'
+            'This action cannot be undone.',
+          ),
+
+          actions:
+          [
+            //Cancel
+            TextButton(
+              onPressed: ()
+              {
+                Navigator.pop(context, false);
+              },
+              child: Text('Cancel'),
+            ),
+
+            //Delete
+            TextButton(
+              onPressed: ()
+              {
+                Navigator.pop(context, true);
+              },
+              child: Text(
+                'Delete',
+                style: TextStyle(
+                  color: Colors.red,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if(confirmed != true || !mounted)
+    {
+      return;
+    }
+
+    try
+    {
+      await vehicles.deleteVehicle(vehicle.id);
+
+      message('Vehicle deleted successfully');
+    }
+    catch(error)
+    {
+      message('Unable to delete vehicle');
+    }
+  }
+
+  //Vehicle Options Menu
+  Widget vehicleMenu(Vehicle vehicle)
+  {
+    return PopupMenuButton<String>
+    (
+      icon: Icon(
+        Icons.more_vert,
+        color: AppColors.ink,
+      ),
+
+      onSelected: (value)
+      {
+        if(value == 'edit')
+        {
+          addVehicle(vehicle);
+        }
+        else if(value == 'delete')
+        {
+          deleteVehicle(vehicle);
+        }
+      },
+
+      itemBuilder: (context)
+      {
+        return
+        [
+          //Edit Option
+          PopupMenuItem(
+            value: 'edit',
+            child: Row(
+              children:
+              [
+                Icon(Icons.edit_outlined),
+                SizedBox(width: 12),
+                Text('Edit'),
+              ],
+            ),
+          ),
+
+          //Delete Option
+          PopupMenuItem(
+            value: 'delete',
+            child: Row(
+              children:
+              [
+                Icon(
+                  Icons.delete_outline,
+                  color: Colors.red,
+                ),
+                SizedBox(width: 12),
+                Text(
+                  'Delete',
+                  style: TextStyle(
+                    color: Colors.red,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ];
+      },
+    );
   }
 
   Future<void> notifications(bool current) async
@@ -172,9 +309,10 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen>
                     Icons.directions_car_outlined,
                     'Plate ${vehicle.plate}',
                     vehicle.displayName,
+                    trailing: vehicleMenu(vehicle),
                   ),
                   action: ListTile(
-                    onTap: addVehicle,
+                    onTap: ()=>addVehicle(),
                     leading: const Icon(Icons.add, color: AppColors.primary),
                     minLeadingWidth: 20,
                     title: Text('Add a vehicle',
@@ -235,13 +373,28 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen>
     );
   }
 
-  Widget detail(IconData icon, String label, String value)
+  Widget detail(IconData icon, String label, String value, {Widget? trailing})
   {
-    return ListTile(
-      leading: Icon(icon, color: const Color(0xFF555B66)),
+    return ListTile
+    (
+      leading: Icon(
+        icon,
+        color: const Color(0xFF555B66),
+      ),
+
       minLeadingWidth: 20,
-      title: Text(label, style: AppTextStyles.small),
-      subtitle: Text(value, style: AppTextStyles.title),
+
+      title: Text(
+        label,
+        style: AppTextStyles.small,
+      ),
+
+      subtitle: Text(
+        value,
+        style: AppTextStyles.title,
+      ),
+
+      trailing: trailing,
     );
   }
 
@@ -286,7 +439,9 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen>
 class _VehicleForm extends StatefulWidget
 {
   final VehicleService service;
-  const _VehicleForm({required this.service});
+  final Vehicle? vehicle;
+
+  const _VehicleForm({required this.service, this.vehicle});
 
   @override
   State<_VehicleForm> createState() => _VehicleFormState();
@@ -299,6 +454,24 @@ class _VehicleFormState extends State<_VehicleForm>
   bool saving = false;
   String? errorText;
 
+  //Load Vehicle Information
+  @override
+  void initState()
+  {
+    super.initState();
+
+    final vehicle = widget.vehicle;
+
+    if(vehicle != null)
+    {
+      values['Make'] = vehicle.make;
+      values['Model'] = vehicle.model;
+      values['Year'] = vehicle.year.toString();
+      values['Plate'] = vehicle.plate;
+    }
+  }
+
+  //Add or Update Vehicle
   Future<void> save() async
   {
     if (saving || !formKey.currentState!.validate()) return;
@@ -311,13 +484,23 @@ class _VehicleFormState extends State<_VehicleForm>
 
     try
     {
-      await widget.service.addVehicle(Vehicle(
-        id: '', // Firestore generates the document ID.
+      final vehicle = Vehicle(
+        id: widget.vehicle?.id ?? '',
         make: values['Make']!,
         model: values['Model']!,
         year: int.parse(values['Year']!),
         plate: values['Plate']!,
-      ));
+      );
+
+      if(widget.vehicle == null)
+      {
+        await widget.service.addVehicle(vehicle);
+      }
+      else
+      {
+        await widget.service.updateVehicle(vehicle);
+      }
+
       if (mounted) Navigator.pop(context, true);
     }
     catch (error)
@@ -345,10 +528,14 @@ class _VehicleFormState extends State<_VehicleForm>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Add a vehicle', style: AppTextStyles.title),
+                Text(
+                  widget.vehicle == null ? 'Add a vehicle' : 'Edit vehicle',
+                  style: AppTextStyles.title,
+                ),
                 for (final label in ['Make', 'Model', 'Year', 'Plate']) ...[
                   const SizedBox(height: 16),
                   TextFormField(
+                    initialValue: values[label],
                     enabled: !saving,
                     decoration: InputDecoration(labelText: label),
                     keyboardType: label == 'Year'
@@ -382,7 +569,10 @@ class _VehicleFormState extends State<_VehicleForm>
                 const SizedBox(height: 20),
                 ElevatedButton(
                   onPressed: saving ? null : save,
-                  child: Text(saving ? 'Saving…' : 'Save vehicle'),
+                  child: Text(
+                    saving ? 'Saving…' :
+                    widget.vehicle == null ? 'Save vehicle' : 'Save changes',
+                  ),
                 ),
               ],
             ),
