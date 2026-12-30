@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../../models/user_role.dart';
 import '../../screens/auth/sign_in_screen.dart';
 import '../../screens/customer/customer_shell.dart';
-import '../../screens/manager/manager_shell.dart';
+import '../../screens/manager/dashboard_screen.dart';
 import '../../screens/mechanic/mechanic_shell.dart';
 import '../../services/auth_service.dart';
 import '../../screens/mechanic/mechanic_profile_screen.dart';
@@ -163,7 +163,7 @@ class _RoleHomeState extends State<RoleHome>
             return const CustomerProfileScreen();
 
           case UserRole.manager:
-            return temporaryScreen('Manager Dashboard');
+            return const DashboardScreen();
 
           case UserRole.mechanic:
             return const MechanicProfileScreen();
