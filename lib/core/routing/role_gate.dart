@@ -1,6 +1,7 @@
 // Yousef (Task 1) | Screens 1, 8, 14, 20 | Widgets pp. 11, 19, 25, 31 (app map p. 5) | Firebase p. 2 | Route signed-in users to the correct home by role. | Shared with Joanne, Member 3, Member 4
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:torque_auto_care/screens/manager/manager_shell.dart';
 
 import '../../models/user_role.dart';
 import '../../screens/auth/sign_in_screen.dart';
@@ -243,7 +244,7 @@ class _RoleHomeState extends State<RoleHome>
             return const CustomerProfileScreen();
 
           case UserRole.manager:
-            return const DashboardScreen();
+            return const ManagerShell();
 
           case UserRole.mechanic:
             return const MechanicShell();
