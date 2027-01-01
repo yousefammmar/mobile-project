@@ -6,7 +6,11 @@ import 'dashboard_screen.dart';
 import 'manage_services_screen.dart';
 import 'manager_requests_screen.dart';
 import 'team_screen.dart';
-
+import 'assign_request_screen.dart';
+import '../../models/request_status.dart';
+import '../../services/request_service.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'manager_request_screen.dart';
 //_________________________IMPORTS_________________________
 
 
@@ -28,6 +32,8 @@ class _ManagerShellState extends State<ManagerShell>
     //Selected Request Filter
     String requestFilter = "all";
 
+    //Opened Request ID
+    String? openedRequestId;
 
     // هون بنخزن رقم الصفحة اللي المانجر فاتحها حاليا
     // وبنخزن الفلتر اللي اختاره عشان نستخدمه
@@ -39,9 +45,14 @@ class _ManagerShellState extends State<ManagerShell>
     //Change Selected Tab
     void changeTab(int index)
     {
-        setState(() {
+      setState(() {
           selectedIndex = index;
-        });
+
+          if(index == 1)
+          {
+            openedRequestId = null;
+          }
+      });
     }
 
 
@@ -58,14 +69,11 @@ class _ManagerShellState extends State<ManagerShell>
     //Open Requests Tab with Selected Filter
     void viewRequests(String filter)
     {
-        setState(() {
-
-         //Update Selected Filter
+      setState(() {
           requestFilter = filter;
-
-         //Navigate to Requests Tab
+          openedRequestId = null;
           selectedIndex = 1;
-        });
+      });
     }
 
 
@@ -81,28 +89,55 @@ class _ManagerShellState extends State<ManagerShell>
     // REQUEST DETAILS SECTION
 
     //Open Selected Request
-    void openRequest(String id)
+    Future<void> openRequest(String id) async
     {
-      //TEMPORARY
+      try
+      {
+          //Initialize Date Formatting
+          await initializeDateFormatting('en');
 
-        //Navigate to Request Details
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-              builder: (context) => Scaffold(
+          //Get Current Request Information
+          final request = await RequestService().watchRequest(id).first;
 
-                //Request ID
-                appBar: AppBar(
-                  title: Text("Request $id"),
+          if(!mounted) return;
+
+          //Request Not Found
+          if(request == null)
+          {
+              return;
+          }
+
+          //Open Assignment Screen for New Requests
+          if(request.status == RequestStatus.newRequest)
+          {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => AssignRequestScreen(
+                      requestId: id,
+                  ),
                 ),
+              );
+          }
+          else
+          {
+            //Open Request Details
+            setState(() {
+                openedRequestId = id;
+                selectedIndex = 1;
+            });
+          }
+      }
+      catch(error)
+      {
+          if(!mounted) return;
 
-                //Temporary Request Details
-                body: const Center(
-                  child: Text("Request details"),
-                ),
-              ),
-          ),
-        );
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text("Unable to open request"),
+            ),
+          );
+      }
     }
 
 
@@ -111,6 +146,14 @@ class _ManagerShellState extends State<ManagerShell>
 
     // حاليا الصفحة مؤقتة لحد ما نخلص
     // صفحة تفاصيل الطلب وصفحة تعيين الميكانيكي
+
+    //Return to Requests List
+      void closeRequest()
+      {
+          setState(() {
+            openedRequestId = null;
+          });
+      }
 
 
     // BUILD SECTION
@@ -138,16 +181,20 @@ class _ManagerShellState extends State<ManagerShell>
               ),
 
               //Requests Screen
-              //TEMPORARY
-              Center(
-                child: Text("Requests - $requestFilter"),
+              openedRequestId == null
+                  ? ManagerRequestsScreen(
+                selectedFilter: requestFilter,
+                onFilterChanged: viewRequests,
+                onOpenRequest: openRequest,
+              )
+                  : ManagerRequestScreen(
+                key: ValueKey(openedRequestId),
+                requestId: openedRequestId!,
+                onBack: closeRequest,
               ),
 
               //Team Screen
-              //TEMPORARY
-              const Center(
-                child: Text("Team"),
-              ),
+              const TeamScreen(),
 
               //Services Screen
               //TEMPORARY
