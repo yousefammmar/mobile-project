@@ -166,7 +166,7 @@ class _RoleHomeState extends State<RoleHome>
             return const DashboardScreen();
 
           case UserRole.mechanic:
-            return const MechanicProfileScreen();
+            return const MechanicShell();
 
           default:
             return temporaryScreen('Role not assigned');
