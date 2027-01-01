@@ -13,6 +13,7 @@ import '../../services/user_service.dart';
 import '../../services/vehicle_service.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/layout/menu_row.dart';
+import '../../services/notification_service.dart';
 
 class CustomerProfileScreen extends StatefulWidget
 {
@@ -24,10 +25,12 @@ class CustomerProfileScreen extends StatefulWidget
 
 class _CustomerProfileScreenState extends State<CustomerProfileScreen>
 {
+  //Services
   final auth = AuthService();
   final users = UserService();
   final vehicles = VehicleService();
   final addresses = AddressService();
+  final notificationService = NotificationService();
 
   // Keep the same subscriptions when the screen rebuilds.
   late final Stream<AppUser?> profileStream;
@@ -237,14 +240,36 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen>
     if (!mounted || value == null || value == current) return;
     try
     {
-      await users.updateNotifications(value);
-      message('Notification preference saved.');
+      //Enable Notifications
+      if(value)
+      {
+        final enabled = await notificationService.enableNotifications();
+        if(!enabled)
+        {
+          message('Unable to enable notifications. '
+              'Check your device permissions.');
+          return;
+        }
+        message('Notifications enabled successfully.');
+
+      }
+      //Disable Notifications
+      else
+      {
+        await notificationService.disableNotifications();
+        message('Notifications disabled successfully.');
+      }
     }
     catch (error)
     {
-      message('Could not save your notification preference.');
+      message('Could not update notification settings.');
     }
   }
+  // هون حسب القيمة اللي اختارها اليوزر
+  // بنحدد اذا بدنا نفعل الاشعارات او نوقفها
+  // اذا فعلهم بنسجل الجهاز بالفايربيس
+  // واذا سكرهم بنحذف تسجيل الجهاز
+  // وبالحالتين بنحدث اعدادات الحساب
 
   @override
   Widget build(BuildContext context)

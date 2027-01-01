@@ -9,243 +9,350 @@ import 'package:flutter/foundation.dart';
 
 // _______________ IMPORTS _______________
 
-
 class NotificationService
 {
-  //Firebase
-  final FirebaseFirestore firestore =
-      FirebaseFirestore.instance;
+  // SINGLETON SECTION
 
-  final FirebaseAuth auth =
-      FirebaseAuth.instance;
+  static final NotificationService _instance =
+      NotificationService._internal();
 
-  final FirebaseMessaging messaging =
-      FirebaseMessaging.instance;
+  factory NotificationService() => _instance;
 
+  NotificationService._internal();
 
-  //Variables
+  // كل الصفحات بتستخدم نفس السيرفس، بس كل تسجيل دخول إله جلسة خاصة
+
+  final FirebaseFirestore firestore = FirebaseFirestore.instance;
+  final FirebaseAuth auth = FirebaseAuth.instance;
+  final FirebaseMessaging messaging = FirebaseMessaging.instance;
+
   StreamSubscription<String>? tokenSubscription;
+  StreamSubscription<RemoteMessage>? notificationSubscription;
 
-  StreamSubscription<RemoteMessage>?
-      notificationSubscription;
-
+  //Kept for compatibility with AuthService.signOut()
   DocumentReference<Map<String, dynamic>>? device;
 
+  void Function(RemoteMessage message)? _onReceived;
+  String? _callbackUid;
+  String? _owner;
+  bool _ready = false;
+  int _session = 0;
+  int _tokenVersion = 0;
 
-  // GET USER SECTION
+  //A sign-out timeout does not cancel an FCM operation.
+  Future<void>? _reset;
 
-  //Get Current User ID
+  bool get _supported => !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
+
   String get currentUserId
   {
     final user = auth.currentUser;
-
-    if(user == null)
-    {
-      throw StateError('No user is signed in');
-    }
-
+    if(user == null) throw StateError('No user is signed in');
     return user.uid;
   }
 
-
-  //Devices Collection
-  CollectionReference<Map<String, dynamic>> get devices
+  DocumentReference<Map<String, dynamic>> _profile(String uid)
   {
-    return firestore
-        .collection('users')
-        .doc(currentUserId)
-        .collection('devices');
+    return firestore.collection('users').doc(uid);
   }
 
+  CollectionReference<Map<String, dynamic>> get devices
+  {
+    return _profile(currentUserId).collection('devices');
+  }
 
-  // كل يوزر ممكن يكون فاتح حسابه من اكثر من جهاز
-  // عشان هيك بنخزن الاجهزة داخل collection
-  // خاصة بكل يوزر
+  // إذا المستخدم طلع من الحساب، ما بنكمل عملية قديمة على حساب جديد
+  bool _current(String uid, int session)
+  {
+    return _session == session &&
+        _owner == uid &&
+        auth.currentUser?.uid == uid;
+  }
 
+  // SETTINGS AND PERMISSIONS
 
-  // PERMISSION SECTION
+  Future<bool> notificationsEnabled() async
+  {
+    final uid = auth.currentUser?.uid;
+    if(uid == null) return false;
 
-  //Request Notification Permission
+    final data = (await _profile(uid).get()).data();
+    return auth.currentUser?.uid == uid &&
+        data != null &&
+        data['active'] == true &&
+        data['notificationsOn'] != false;
+  }
+
   Future<bool> requestPermission() async
   {
+    if(!_supported) return false;
+
     final settings = await messaging.requestPermission(
       alert: true,
       badge: true,
       sound: true,
     );
 
-    return settings.authorizationStatus ==
-        AuthorizationStatus.authorized ||
-        settings.authorizationStatus ==
-        AuthorizationStatus.provisional;
+    return settings.authorizationStatus == AuthorizationStatus.authorized ||
+        settings.authorizationStatus == AuthorizationStatus.provisional;
   }
 
+  Future<String?> getToken() => messaging.getToken();
 
-  // TOKEN SECTION
+  // DEVICE REGISTRATION
 
-  //Get Device Token
-  Future<String?> getToken() async
+  Future<bool> _saveToken(String uid, int session, String token) async
   {
-    return await messaging.getToken();
-  }
+    if(!_current(uid, session) || token.trim().isEmpty) return false;
 
+    final version = ++_tokenVersion;
+    final collection = _profile(uid).collection('devices');
+    var reference = device;
 
-  //Save Device Token
-  Future<void> saveToken(String token) async
-  {
-    //Check Token
-    if(token.trim().isEmpty)
+    if(reference == null || reference.parent.path != collection.path)
     {
-      return;
-    }
-
-    final uid = currentUserId;
-
-    //Check if Device Already Exists
-    if(device == null)
-    {
-      final snapshot = await devices
+      final result = await collection
           .where('token', isEqualTo: token)
           .limit(1)
           .get();
 
-      if(auth.currentUser?.uid != uid)
-      {
-        return;
-      }
+      if(!_current(uid, session) || version != _tokenVersion) return false;
 
-      if(snapshot.docs.isNotEmpty)
-      {
-        device = snapshot.docs.first.reference;
-      }
-      else
-      {
-        device = devices.doc();
-      }
+      reference = result.docs.isEmpty
+          ? collection.doc()
+          : result.docs.first.reference;
     }
 
-    //Save Device Information
-    await device!.set(
+    //Keep the exact reference so logout can remove even a pending write.
+    device = reference;
+    await reference.set(
     {
       'token': token,
-
-      'platform':
-          defaultTargetPlatform == TargetPlatform.iOS
-              ? 'ios'
-              : 'android',
-
+      'platform': defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android',
       'updatedAt': FieldValue.serverTimestamp(),
     });
+
+    return _current(uid, session) && version == _tokenVersion;
   }
 
+  Future<void> saveToken(String token) async
+  {
+    final uid = _owner;
+    if(uid != null && _ready) await _saveToken(uid, _session, token);
+  }
 
-  // التوكن هو عبارة عن معرف للجهاز
-  // الفايربيس بستخدمه عشان يعرف
-  // على اي جهاز بده يبعث الاشعار
-
-
-  // TOKEN REFRESH SECTION
-
-  //Listen to Token Changes
   void listenToTokenChanges()
   {
-    tokenSubscription?.cancel();
+    final uid = _owner;
+    final session = _session;
+    if(uid == null || !_ready || tokenSubscription != null) return;
 
-    tokenSubscription =
-        messaging.onTokenRefresh.listen((token) async
+    tokenSubscription = messaging.onTokenRefresh.listen((token) async
     {
       try
       {
-        if(auth.currentUser != null)
-        {
-          await saveToken(token);
-        }
+        await _saveToken(uid, session, token);
       }
       catch(error)
       {
         debugPrint('Unable to update device token');
       }
-    });
-  }
-  // مرات الفايربيس بغير التوكن لحاله
-  // عشان هيك بنراقب التغييرات
-  // وبنحدث التوكن الموجود بالداتابيس
-  // NOTIFICATION SECTION
-  //Listen to Incoming Notifications
-  void listenToNotifications(
-    void Function(RemoteMessage message) onReceived,
-  )
-  {
-    notificationSubscription?.cancel();
-    notificationSubscription =
-        FirebaseMessaging.onMessage.listen((message)
+    }, onError: (Object error)
     {
-      onReceived(message);
+      debugPrint('Unable to listen for token changes');
     });
   }
-  // INITIALIZATION SECTION
-  //Initialize Notifications
-  Future<bool> initialize() async
+
+  // FOREGROUND NOTIFICATIONS
+
+  // بنحفظ طريقة عرض الرسالة حتى لو الإشعارات مسكّرة وقت تسجيل الدخول
+  void listenToNotifications(void Function(RemoteMessage message) onReceived)
   {
+    final uid = auth.currentUser?.uid;
+    if(uid == null) return;
+
+    _callbackUid = uid;
+    _onReceived = onReceived;
+    _startForegroundListener();
+  }
+
+  void _startForegroundListener()
+  {
+    final uid = _owner;
+    final session = _session;
+    if(uid == null || !_ready || _callbackUid != uid || _onReceived == null || notificationSubscription != null) return;
+
+    notificationSubscription = FirebaseMessaging.onMessage.listen((message)
+    {
+      if(_ready && _current(uid, session) && _callbackUid == uid)
+      {
+        _onReceived?.call(message);
+      }
+    });
+  }
+
+  // INITIALIZATION SECTION
+
+  Future<bool> initialize() => _register(enable: false);
+
+  Future<bool> enableNotifications() => _register(enable: true);
+
+  Future<bool> _register({required bool enable}) async
+  {
+    final uid = auth.currentUser?.uid;
+    if(uid == null || !_supported) return false;
+
+    final session = ++_session;
+    _ready = false;
+    if(_owner != uid) device = null;
+    _owner = uid;
+
     try
     {
-      //Check User
-      if(auth.currentUser == null)
+      await _cancelListeners();
+      if(!_current(uid, session)) return false;
+
+      //Wait for the old device token to be retired before requesting a new one.
+      final pending = _reset;
+      if(pending != null) await pending.timeout(const Duration(seconds: 10));
+      if(!_current(uid, session)) return false;
+
+      final user = _profile(uid);
+      final data = (await user.get()).data();
+      if(!_current(uid, session) || data == null || data['active'] != true)
       {
         return false;
       }
-      //Check Platform
-      if(kIsWeb ||
-        (defaultTargetPlatform != TargetPlatform.android &&
-          defaultTargetPlatform != TargetPlatform.iOS))
-      {
-        return false;
-      }
-      //Request Permission
+
+      if(!enable && data['notificationsOn'] == false) return false;
+
       final allowed = await requestPermission();
-      if(!allowed)
+      if(!allowed || !_current(uid, session)) return false;
+
+      //On iOS the Apple token may arrive after the permission dialog.
+      if(defaultTargetPlatform == TargetPlatform.iOS)
       {
-        return false;
+        for(int attempt = 0; attempt < 8; attempt++)
+        {
+          if(!_current(uid, session)) return false;
+          if(await messaging.getAPNSToken() != null) break;
+          if(attempt == 7) return false;
+          await Future<void>.delayed(const Duration(seconds: 1));
+        }
       }
-      //Listen to Token Changes
-      listenToTokenChanges();
-      //Get Token
+
+      if(!_current(uid, session)) return false;
       final token = await getToken();
-      if(token == null)
+      if(token == null || !_current(uid, session)) return false;
+      if(!await _saveToken(uid, session, token)) return false;
+      if(!_current(uid, session)) return false;
+
+      if(enable)
       {
-        return false;
+        await user.update({'notificationsOn': true});
+        if(!_current(uid, session)) return false;
       }
-      //Save Token
-      await saveToken(token);
+
+      _ready = true;
+      listenToTokenChanges();
+      _startForegroundListener();
       return true;
     }
     catch(error)
     {
+      if(_current(uid, session))
+      {
+        _ready = false;
+        await _cancelListeners();
+      }
       debugPrint('Unable to initialize notifications');
       return false;
     }
   }
-  // DELETE SECTION
-  //Remove Device Token Before Sign Out
+
+  // DISABLE AND SIGN OUT
+
+  Future<void> disableNotifications() async
+  {
+    final uid = currentUserId;
+    final user = _profile(uid);
+    final session = ++_session;
+    _ready = false;
+    final previous = device;
+    final cancelled = _cancelListeners();
+
+    // نفس الحساب ممكن يكون مفتوح على أكثر من جهاز
+    // بنوقف الإشعارات للحساب وبنحذف تسجيل هاد الجهاز بس
+    final batch = firestore.batch();
+    batch.update(user, {'notificationsOn': false});
+    if(previous != null && previous.parent.path == user.collection('devices').path)
+    {
+      batch.delete(previous);
+    }
+
+    try
+    {
+      await Future.wait<void>([cancelled, batch.commit()]);
+      if(session == _session && auth.currentUser?.uid == uid) device = null;
+    }
+    catch(error)
+    {
+      if(session == _session && auth.currentUser?.uid == uid)
+      {
+        unawaited(initialize());
+      }
+      rethrow;
+    }
+  }
+
+  //Logout clears the callback. Disabling notifications keeps it for re-enabling.
   Future<void> removeToken() async
   {
-    await dispose();
-    if(device != null)
+    final previous = device;
+    final uid = auth.currentUser?.uid;
+    final cancelled = dispose();
+
+    //Start both operations before waiting. Never look up a new user's device
+    // after a slow Firestore delete.
+    final tasks = <Future<void>>[cancelled];
+    if(uid != null && previous != null &&
+        previous.parent.path == _profile(uid).collection('devices').path)
     {
-      await device!.delete();
-      device = null;
+      tasks.add(previous.delete());
     }
-    await messaging.deleteToken();
+
+    if(_supported && uid != null)
+    {
+      final reset = _reset ??= messaging.deleteToken();
+      tasks.add(reset.whenComplete(()
+      {
+        if(identical(_reset, reset)) _reset = null;
+      }));
+    }
+    await Future.wait<void>(tasks);
   }
-  // DISPOSE SECTION
 
-  //Stop Listening
-  Future<void> dispose() async
+  Future<void> _cancelListeners() async
   {
-    await tokenSubscription?.cancel();
-    await notificationSubscription?.cancel();
-
+    final tokens = tokenSubscription;
+    final messages = notificationSubscription;
     tokenSubscription = null;
     notificationSubscription = null;
+    await Future.wait<void>([
+      if(tokens != null) tokens.cancel(),
+      if(messages != null) messages.cancel(),
+    ]);
+  }
+
+  Future<void> dispose()
+  {
+    _session++;
+    _ready = false;
+    _owner = null;
+    device = null;
+    _callbackUid = null;
+    _onReceived = null;
+    return _cancelListeners();
   }
 }

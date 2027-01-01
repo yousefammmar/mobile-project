@@ -1,16 +1,21 @@
 // Yousef (Task 1) | Screens 7, 19–21 | Widgets pp. 18, 30–32 | Firebase pp. 2, 4 | Sign in, register, sign out, reset passwords and read role claims.
 
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
 
+import 'notification_service.dart';
 import '../models/app_user.dart';
 import '../models/user_role.dart';
 import 'user_service.dart';
 import '../core/utils/initials.dart';
 class AuthService
 {
+  //Firebase Authentication
   final FirebaseAuth auth = FirebaseAuth.instance;
-
+  //User Service
   final UserService userService = UserService();
+  //Notification Service
+  final NotificationService notificationService = NotificationService();
 
   //Current User
   User? get currentUser => auth.currentUser;
@@ -33,11 +38,38 @@ class AuthService
     return userCredential.user;
   }
 
-  //Sign Out
+  //Sign Out Section
+  
+  //sign out
   Future<void> signOut() async
   {
-    await auth.signOut();
+    try
+    {
+      //Remove Device Token and Stop Listeners
+      await notificationService.removeToken()
+          .timeout(const Duration(seconds: 5));
+    }
+    catch(error)
+    {
+      debugPrint('Unable to remove notification token');
+    }
+    finally
+    {
+      //Clear Device Reference
+      notificationService.device = null;
+
+      //Sign Out From Firebase
+      await auth.signOut();
+    }
   }
+
+
+  // هون قبل ما اليوزر يعمل تسجيل خروج
+  // بنحذف تسجيل الجهاز من حسابه بالفايربيس
+  // وبنوقف استقبال الاشعارات
+
+  // واذا صار مشكلة بحذف التوكن
+  // ما بدنا نمنع اليوزر من تسجيل الخروج
 
   //Forgot Password
   Future<void> resetPassword(String email) async
