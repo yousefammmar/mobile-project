@@ -154,26 +154,6 @@ class _RoleHomeState extends State<RoleHome>
         return;
       }
 
-      //Check Notification Preference
-      final enabled =
-          await notificationService.notificationsEnabled();
-
-      if(!enabled || !mounted ||
-        authService.currentUser?.uid != uid)
-      {
-        return;
-      }
-
-      //Initialize Firebase Messaging
-      final initialized =
-          await notificationService.initialize();
-
-      if(!initialized || !mounted ||
-        authService.currentUser?.uid != uid)
-      {
-        return;
-      }
-
       //Listen to Incoming Notifications
       notificationService.listenToNotifications((message)
       {
@@ -206,6 +186,7 @@ class _RoleHomeState extends State<RoleHome>
           ),
         );
       });
+      
     }
     catch(error)
     {
