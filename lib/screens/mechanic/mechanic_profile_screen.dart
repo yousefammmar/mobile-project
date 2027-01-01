@@ -22,8 +22,10 @@ class MechanicProfileScreen extends StatefulWidget
 
 class _MechanicProfileScreenState extends State<MechanicProfileScreen>
 {
+  //Services
   final users = UserService();
   final auth = AuthService();
+  final notificationService = NotificationService();
   late final Stream<AppUser?> profileStream;
   bool busy = false;
 
@@ -93,13 +95,51 @@ class _MechanicProfileScreenState extends State<MechanicProfileScreen>
         ),
       ),
     );
+    //Check Notification Selection
+    if (enabled == null || enabled == current || !mounted)
+    {
+      return;
+    }
+    //Enable Notifications
+    if(enabled)
+    {
+      await runAction(
+        () async
+        {
+          final allowed = await notificationService.enableNotifications();
+          //Check Notification Permission
+          if(!allowed)
+          {
+            throw StateError('Unable to enable notifications');
+          }
+        },
+        'Unable to enable notifications. '
+        'Check your device permissions.',
+        success: 'Notifications enabled successfully.',
+      );
+    }
 
-    if (enabled == null || enabled == current || !mounted) return;
-    await runAction(
-      () => users.updateNotifications(enabled),
-      'Could not update your notification preference.',
-      success: 'Notification preference saved.',
-    );
+
+    //Disable Notifications
+    else
+    {
+      await runAction(
+        () async
+        {
+          await notificationService.disableNotifications();
+        },
+
+        'Could not disable notifications.',
+
+        success: 'Notifications disabled successfully.',
+      );
+    }
+
+
+    // نفس الفكرة اللي عملناها عند الكستمر
+    // بس هون بنستخدم runAction
+    // عشان نتحكم بالتحميل ومعالجة الاخطاء
+    // ونمنع اليوزر يضغط اكثر من مرة
   }
 
   Future<void> openNavigation(String? preference) async
