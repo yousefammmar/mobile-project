@@ -6,6 +6,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../models/request_status.dart';
 import '../models/service_request.dart';
 import '../models/app_user.dart';
+import '../core/utils/date_formatter.dart';
+import '../core/utils/validators.dart';
 import '../models/user_role.dart';
 
 //_________________________IMPORTS_________________________
@@ -66,6 +68,177 @@ class RequestService
   // الموجودة داخل الفايربيس
   // YYYY-MM-DD
 
+  // CREATE REQUEST SECTION
+
+  //Create New Customer Request
+  Future<String> createRequest(ServiceRequest draft) async
+  {
+    //Get Current Customer ID
+    final uid = currentUserId;
+
+    //Check Service ID
+    if(draft.serviceId.trim().isEmpty)
+    {
+      throw StateError('Please select a service');
+    }
+
+    //Check Vehicle Information
+    if(draft.vehicle.make.trim().isEmpty ||
+        draft.vehicle.model.trim().isEmpty ||
+        draft.vehicle.plate.trim().isEmpty ||
+        draft.vehicle.year <= 0)
+    {
+      throw StateError('Please select a valid vehicle');
+    }
+
+    //Check Address Information
+    if(draft.address.area.trim().isEmpty ||
+        draft.address.street.trim().isEmpty)
+    {
+      throw StateError('Please select a valid address');
+    }
+
+    //Validate Phone Number
+    final phoneError = Validators.phone(
+      draft.contactPhone,
+    );
+
+    if(phoneError != null)
+    {
+      throw StateError(phoneError);
+    }
+
+    //Get Appointment Information
+    final appointment = draft.preferredAt.toDate();
+
+    //Format Appointment Date
+    final preferredDay =
+        DateFormatter.databaseDate(appointment);
+
+    //Customer Reference
+    final customerReference = firestore
+        .collection('users')
+        .doc(uid);
+
+    //Service Reference
+    final serviceReference = firestore
+        .collection('services')
+        .doc(draft.serviceId);
+
+    //Create Request Reference
+    final reference = requests.doc();
+
+    //Start Transaction
+    await firestore.runTransaction((transaction) async
+    {
+      //Get Customer Information
+      final customerDocument =
+          await transaction.get(customerReference);
+
+      final customerData = customerDocument.data();
+
+      //Check Customer Account
+      if(customerData == null ||
+          customerData['active'] != true ||
+          customerData['role'] != 'customer')
+      {
+        throw StateError(
+          'Unable to create a request',
+        );
+      }
+
+      //Get Customer Object
+      final customer = AppUser.fromMap(
+        customerDocument.id,
+        customerData,
+      );
+
+      //Get Service Information
+      final serviceDocument =
+          await transaction.get(serviceReference);
+
+      final serviceData = serviceDocument.data();
+
+      //Check Service Availability
+      if(serviceData == null ||
+          serviceData['enabled'] != true)
+      {
+        throw StateError(
+          'This service is no longer available',
+        );
+      }
+
+      //Check Appointment Date and Time
+      if(!appointment.isAfter(DateTime.now()))
+      {
+        throw StateError(
+          'Please select a future appointment',
+        );
+      }
+
+      //Create New Request
+      transaction.set(reference,
+      {
+        //Request Information
+        'number': null,
+        'status': RequestStatus.newRequest.value,
+
+        //Service Information
+        'serviceId': serviceDocument.id,
+        'serviceName': serviceData['name'],
+        'serviceIcon': serviceData['icon'],
+
+        //Customer Information
+        'customerId': uid,
+        'customerName': customer.fullName,
+        'contactPhone': draft.contactPhone.trim(),
+
+        //Vehicle Information
+        'vehicle': draft.vehicle.toRequestMap(),
+
+        //Address Information
+        'address': draft.address.toRequestMap(),
+
+        //Appointment Information
+        'preferredAt': draft.preferredAt,
+        'preferredDay': preferredDay,
+
+        //Mechanic Information
+        'mechanicId': null,
+        'mechanicName': null,
+        'mechanicPhone': null,
+
+        //Timestamps
+        'createdAt': FieldValue.serverTimestamp(),
+        'assignedAt': null,
+        'startedAt': null,
+        'completedAt': null,
+      });
+    });
+
+    //Return Request ID
+    return reference.id;
+  }
+
+
+  // هون بنجيب معلومات الكستمر من الفايربيس
+  // وبنتأكد انه حسابه فعال وانه فعلا كستمر
+
+  // وبنتأكد انه الخدمة اللي اختارها
+  // لسا متاحة وما سكرها المانجر
+
+  // وبنتأكد انه الموعد اللي اختاره
+  // ما مر وقته
+
+  // وبنخزن نسخة من معلومات السيارة والعنوان
+  // عشان لو الكستمر عدلهم بعدين
+  // ما تتغير معلومات الطلب القديم
+
+  // وبنخلي معلومات الميكانيكي فاضية
+  // لحد ما المانجر يعين ميكانيكي على الطلب
+
+  // وبالاخر بنرجع ال ID الخاص بالطلب
+  // عشان نستخدمه بصفحة Request Sent
 
   // CUSTOMER REQUESTS SECTION
 
@@ -153,6 +326,84 @@ class RequestService
   // استخدمنا Stream عشان اي طلب جديد
   // يظهر عند المانجر مباشرة بدون ما يعمل refresh
 
+  // MECHANIC WORKLOAD SECTION
+
+  //Watch Mechanic Workload for Selected Day
+  Stream<Map<String, int>> watchWorkload(
+    String preferredDay,
+  )
+  {
+    return requests
+        .where(
+          'preferredDay',
+          isEqualTo: preferredDay,
+        )
+        .snapshots()
+        .map((snapshot)
+    {
+      //Create Workload Map
+      final workload = <String, int>{};
+
+      //Loop Through Requests
+      for(final document in snapshot.docs)
+      {
+        //Get Request Information
+        final request = ServiceRequest.fromMap(
+          document.id,
+          document.data(),
+        );
+
+        //Get Mechanic ID
+        final mechanicId = request.mechanicId;
+
+        //Check Mechanic Assignment
+        if(mechanicId == null ||
+            mechanicId.trim().isEmpty)
+        {
+          continue;
+        }
+
+        //Get Actual Request Status
+        final status = request.effectiveStatus;
+
+        //Check Active Jobs
+        if(status != RequestStatus.assigned &&
+            status != RequestStatus.inProgress)
+        {
+          continue;
+        }
+
+        //Get Current Job Count
+        final currentJobs =
+            workload[mechanicId] ?? 0;
+
+        //Increase Mechanic Workload
+        workload[mechanicId] = currentJobs + 1;
+      }
+
+      //Return Mechanic Workload
+      return workload;
+    });
+  }
+
+
+  // هون بنجيب كل الطلبات الموجودة
+  // بنفس اليوم اللي اختاره الكستمر
+
+  // وبنمر على كل طلب وبنشوف
+  // مين الميكانيكي المسؤول عنه
+
+  // وبنحسب كم شغلة عند كل ميكانيكي
+  // وبنخزن العدد داخل Map
+
+  // ال Key هو ال ID الخاص بالميكانيكي
+  // وال Value هو عدد الشغلات اللي عنده
+
+  // وما بنحسب الطلبات المكتملة
+  // او الطلبات اللي انتهى موعدها
+
+  // عشان المانجر يعرف مين عليه ضغط اقل
+  // قبل ما يعين ميكانيكي على طلب جديد
 
   // ASSIGN MECHANIC SECTION
 

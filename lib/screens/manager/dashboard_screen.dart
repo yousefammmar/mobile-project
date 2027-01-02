@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../models/app_user.dart';
+import '../../models/request_status.dart';
+import '../../models/service_request.dart';
 import '../../services/auth_service.dart';
 import '../../services/user_service.dart';
 import '../../widgets/cards/info_card.dart';
@@ -217,9 +219,39 @@ class _DashboardScreenState extends State<DashboardScreen>
                   return second.compareTo(first);
                 });
 
-                //Request Counts
-                final fresh = all.where((d) => d.data()['status'] == 'new').toList();
-                final active = all.where((d) => d.data()['status'] == 'in_progress').toList();
+                //Get New Requests
+                final fresh = all.where((document)
+                {
+                  //Convert Document to Service Request
+                  final request = ServiceRequest.fromMap(
+                    document.id,
+                    document.data(),
+                  );
+
+                  //Exclude Overdue Requests
+                  return request.effectiveStatus ==
+                      RequestStatus.newRequest;
+
+                }).toList();
+
+
+                //Get Active Requests
+                final active = all.where((document)
+                {
+                  return document.data()['status'] ==
+                      RequestStatus.inProgress.value;
+
+                }).toList();
+
+
+                // هون بنجيب الطلبات الجديدة
+                // وبنتأكد انه موعدها لسا ما انتهى
+
+                // عشان ما ينحسب الطلب المنتهي موعده
+                // مع الطلبات اللي المانجر لازم يعين عليها ميكانيكي
+
+                // اما الطلبات اللي الميكانيكي بلش فيها
+                // بتضل محسوبة حتى لو مر يوم الموعد
 
                 // Count jobs by completion date, regardless of the booking date.
                 final now = DateTime.now();
@@ -358,7 +390,19 @@ class _RequestTile extends StatelessWidget
         ? [vehicle['make'], vehicle['model']].whereType<String>().join(' ') : '';
     final customer = data['customerName']?.toString() ?? 'Customer';
     final name = data['serviceName']?.toString() ?? 'Service';
-    final status = data['status']?.toString() ?? '';
+        //Convert Document to Service Request
+    final request = ServiceRequest.fromMap(
+      item.id,
+      data,
+    );
+
+    //Get Actual Request Status
+    final status = request.effectiveStatus.value;
+
+
+    // هون بنستخدم الحالة الفعلية للطلب
+    // عشان اذا انتهى موعده يظهر Overdue
+    // حتى لو كانت حالته بالفايربيس لسا New او Assigned
 
     //Appointment Date
     final when = _date(data['preferredAt']);
