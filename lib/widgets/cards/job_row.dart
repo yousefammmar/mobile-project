@@ -8,3 +8,49 @@ import '../../core/utils/date_formatter.dart';
 import '../../models/service_request.dart';
 import '../service_icon_tile.dart';
 import '../status_chip.dart';
+
+class JobRow extends StatelessWidget
+{
+  final ServiceRequest job;
+  final VoidCallback? onTap;
+  final bool showCompletedTime;
+
+  const JobRow({
+    super.key,
+    required this.job,
+    this.onTap,
+    this.showCompletedTime = false,
+  });
+
+  @override
+  Widget build(BuildContext context)
+  {
+    // Format subtitle based on whether it is history or scheduled job
+    final subtitle = showCompletedTime && job.completedAt != null
+        ? 'Finished at ${DateFormatter.appointmentTime(job.completedAt!.toDate())}'
+        : '${DateFormatter.appointmentTime(job.preferredAt.toDate())} · ${job.vehicle.make} ${job.vehicle.model}';
+
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        onTap: onTap,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        leading: ServiceIconTile(serviceKey: job.serviceIcon, size: 44),
+        title: Text(
+          job.serviceName,
+          style: AppTextStyles.title,
+        ),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            subtitle,
+            style: AppTextStyles.small,
+          ),
+        ),
+        trailing: showCompletedTime
+            ? const Icon(Icons.chevron_right, color: AppColors.toggleGrey)
+            : StatusChip(status: job.status.value),
+      ),
+    );
+  }
+}

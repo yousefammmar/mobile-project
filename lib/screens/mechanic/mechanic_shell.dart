@@ -50,10 +50,10 @@ class _MechanicShellState extends State<MechanicShell>
   late final List<Widget> pages =
   [
     //Jobs Screen
-    temporaryScreen('My jobs'),
+    const MyJobsScreen(),
 
     //History Screen
-    temporaryScreen('History'),
+    const HistoryScreen(),
 
     //Profile Screen
     const MechanicProfileScreen(),

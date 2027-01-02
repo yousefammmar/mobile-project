@@ -67,35 +67,21 @@ class RequestService
 
   // MECHANIC JOBS SECTION
 
-//Watch Today's Mechanic Jobs
+//Watch All Mechanic Jobs
 Stream<List<ServiceRequest>> watchMechanicJobs()
 {
   return requests
       .where('mechanicId', isEqualTo: currentUserId)
-      .where('status', whereIn:
-      [
-        RequestStatus.assigned.value,
-        RequestStatus.inProgress.value,
-      ])
       .snapshots()
       .map((snapshot)
   {
-    //Get Current Date
-    final day = today;
-
-    //Convert Documents to Service Requests
-    final jobs = snapshot.docs.map((document)
-    {
-      return ServiceRequest.fromMap(
-        document.id,
-        document.data(),
-      );
-    }).where((job)
-    {
-      //Show Active Jobs and Today's Appointments
-      return job.status == RequestStatus.inProgress ||
-          job.preferredDay == day;
-    }).toList();
+    //Convert Documents to Service Requests and filter active jobs in memory
+    final jobs = snapshot.docs
+        .map((document) => ServiceRequest.fromMap(document.id, document.data()))
+        .where((job) =>
+            job.status == RequestStatus.assigned ||
+            job.status == RequestStatus.inProgress)
+        .toList();
 
     //Sort Jobs
     jobs.sort((a, b)

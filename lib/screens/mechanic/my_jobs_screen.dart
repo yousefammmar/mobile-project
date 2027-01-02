@@ -120,11 +120,6 @@ class _MyJobsScreenState extends State<MyJobsScreen>
   }
 
 
-  // هون بنحسب قديش ضايل لنص الليل
-  // ولما يبلش يوم جديد بنحدث الطلبات
-  // بدون ما الميكانيكي يضطر يسكر التطبيق ويفتحه
-
-
   // APPLICATION STATE SECTION
 
   //Check Date When Returning to Application
@@ -142,11 +137,6 @@ class _MyJobsScreenState extends State<MyJobsScreen>
       });
     }
   }
-
-
-  // هون اذا الميكانيكي ترك التطبيق بالخلفية
-  // ورجع فتحه باليوم الثاني
-  // بنتأكد انه الطلبات المعروضة لليوم الحالي
 
 
   // DISPOSE SECTION
@@ -238,6 +228,10 @@ class _MyJobsScreenState extends State<MyJobsScreen>
               'en',
             ).format(DateTime.now());
 
+            // Get First Job (Next Up) and Remaining Jobs (Later Today)
+            final firstJob = jobs.isNotEmpty ? jobs.first : null;
+            final laterJobs = jobs.length > 1 ? jobs.sublist(1) : <ServiceRequest>[];
+
             return ListView
             (
               padding: EdgeInsets.symmetric(
@@ -264,48 +258,68 @@ class _MyJobsScreenState extends State<MyJobsScreen>
 
                 SizedBox(height: 20),
 
-                //Empty Jobs
+                //Empty Jobs (Grey Box)
                 if(jobs.isEmpty)
-                  Center
+                  Container
                   (
-                    child: Padding
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 32,
+                      horizontal: 20,
+                    ),
+                    margin: const EdgeInsets.only(top: 20),
+                    decoration: BoxDecoration
                     (
-                      padding: EdgeInsets.only(
-                        top: 100,
-                      ),
-
-                      child: Column
-                      (
-                        children:
-                        [
-                          Icon(
-                            Icons.work_outline,
-                            size: 60,
-                            color: AppColors.toggleGrey,
+                      color: AppColors.lightGrey,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Column
+                    (
+                      mainAxisSize: MainAxisSize.min,
+                      children:
+                      [
+                        const Icon(
+                          Icons.work_outline,
+                          size: 40,
+                          color: AppColors.toggleGrey,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'No Jobs for today',
+                          style: AppTextStyles.title.copyWith(
+                            color: AppColors.ink,
                           ),
-
-                          SizedBox(height: 16),
-
-                          Text(
-                            'No jobs today',
-                            style: AppTextStyles.title,
-                          ),
-
-                          SizedBox(height: 6),
-
-                          Text(
-                            'Your assigned jobs will appear here.',
-                            style: AppTextStyles.small,
-                            textAlign: TextAlign.center,
-                          ),
-                        ],
-                      ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
                     ),
                   ),
 
-                //Next Up Card
+                //Next Up Card (First Job)
+                if(firstJob != null) ...[
+                  NextUpCard(
+                    job: firstJob,
+                    onTap: () {
+                      // Action when tapping the job
+                    },
+                  ),
+                  if(laterJobs.isNotEmpty) SizedBox(height: 24),
+                ],
 
-                //Later Today Section
+                //Later Today Section (Remaining Jobs)
+                if(laterJobs.isNotEmpty) ...[
+                  SectionLabel(title: 'LATER TODAY'),
+                  SizedBox(height: 10),
+                  for(final job in laterJobs) ...[
+                    JobRow(
+                      job: job,
+                      onTap: () {
+                        // Action when tapping the job
+                      },
+                    ),
+                    SizedBox(height: 8),
+                  ],
+                ],
               ],
             );
           },
