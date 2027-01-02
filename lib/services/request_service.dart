@@ -1,10 +1,12 @@
-// Joanne (Task 2) | Screens 2, 4–6, 8–12, 14–18 | Widgets pp. 12–13, 15–17, 19–23, 25–29 | Firebase pp. 6–7, 10 | Create and track requests, assign mechanics, start and complete jobs. | Shared with Member 3, Member 4
+// Joanne (Task 2) & Yousef (Task 2A) | Screens 2, 4–6, 8–12, 14–18 | Widgets pp. 12–13, 15–17, 19–23, 25–29 | Firebase pp. 6–7, 10 | Create and track requests, assign mechanics, start and complete jobs. | Shared with Salman, Jebreel
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/request_status.dart';
 import '../models/service_request.dart';
+import '../models/app_user.dart';
+import '../models/user_role.dart';
 
 //_________________________IMPORTS_________________________
 
@@ -64,6 +66,51 @@ class RequestService
   // الموجودة داخل الفايربيس
   // YYYY-MM-DD
 
+
+  // CUSTOMER REQUESTS SECTION
+
+  //Watch Current Customer Requests
+  Stream<List<ServiceRequest>> watchMyRequests()
+  {
+    return requests
+        .where('customerId', isEqualTo: currentUserId)
+        .snapshots()
+        .map((snapshot)
+    {
+      //Convert Documents to Service Requests
+      final customerRequests = snapshot.docs.map((document)
+      {
+        return ServiceRequest.fromMap(
+          document.id,
+          document.data(),
+        );
+      }).toList();
+
+      //Sort Requests From Newest to Oldest
+      customerRequests.sort((a, b)
+      {
+        final first =
+            a.createdAt?.millisecondsSinceEpoch ?? 0;
+
+        final second =
+            b.createdAt?.millisecondsSinceEpoch ?? 0;
+
+        return second.compareTo(first);
+      });
+
+      return customerRequests;
+    });
+  }
+
+
+  // هون بنجيب كل الطلبات الخاصة بالكستمر
+  // سواء كانت جديدة او مكتملة او منتهي موعدها
+
+  // وبعدين بصفحة الطلبات بنفصلهم
+  // باستخدام effectiveStatus
+  // الى Active و Past
+
+
   // MANAGER REQUESTS SECTION
 
   //Watch All Requests
@@ -106,9 +153,185 @@ class RequestService
   // استخدمنا Stream عشان اي طلب جديد
   // يظهر عند المانجر مباشرة بدون ما يعمل refresh
 
+
+  // ASSIGN MECHANIC SECTION
+
+  //Assign Mechanic to Request
+  Future<void> assignMechanic(
+    String requestId,
+    AppUser mechanic,
+  ) async
+  {
+    //Request Reference
+    final reference = requests.doc(requestId);
+
+    //Manager Reference
+    final managerReference = firestore
+        .collection('users')
+        .doc(currentUserId);
+
+    //Mechanic Reference
+    final mechanicReference = firestore
+        .collection('users')
+        .doc(mechanic.uid);
+
+    //Start Transaction
+    await firestore.runTransaction((transaction) async
+    {
+      //Get Manager Information
+      final managerDocument =
+          await transaction.get(managerReference);
+
+      final managerData = managerDocument.data();
+
+      //Check Manager Account
+      if(managerData == null ||
+          managerData['active'] != true ||
+          managerData['role'] != 'manager')
+      {
+        throw StateError(
+          'You cannot assign mechanics',
+        );
+      }
+
+      //Get Request Information
+      final document =
+          await transaction.get(reference);
+
+      final data = document.data();
+
+      //Check Request
+      if(data == null)
+      {
+        throw StateError('Request not found');
+      }
+
+      //Convert Document to Service Request
+      final request = ServiceRequest.fromMap(
+        document.id,
+        data,
+      );
+
+      //Check Overdue Request
+      if(request.isOverdue)
+      {
+        throw StateError(
+          'Cannot assign an overdue request',
+        );
+      }
+
+      //Check Request Status
+      if(request.status != RequestStatus.newRequest ||
+          request.mechanicId != null ||
+          request.startedAt != null ||
+          request.completedAt != null)
+      {
+        throw StateError(
+          'This request cannot be assigned',
+        );
+      }
+
+      //Get Mechanic Information
+      final mechanicDocument =
+          await transaction.get(mechanicReference);
+
+      final mechanicData = mechanicDocument.data();
+
+      //Check Mechanic Account
+      if(mechanicData == null ||
+          mechanicData['active'] != true)
+      {
+        throw StateError(
+          'Mechanic unavailable',
+        );
+      }
+
+      //Convert Document to AppUser
+      final selectedMechanic = AppUser.fromMap(
+        mechanicDocument.id,
+        mechanicData,
+      );
+
+      //Check Mechanic Role
+      if(selectedMechanic.role != UserRole.mechanic)
+      {
+        throw StateError(
+          'Invalid mechanic account',
+        );
+      }
+
+      //Check Mechanic Availability
+      if(selectedMechanic.offUntil != null)
+      {
+        //Get Mechanic Return Date
+        final back = DateTime.tryParse(
+          selectedMechanic.offUntil!,
+        );
+
+        //Check Return Date
+        if(back == null)
+        {
+          throw StateError(
+            'Invalid mechanic return date',
+          );
+        }
+
+        //Get Appointment Date
+        final appointment =
+            request.preferredAt.toDate();
+
+        final appointmentDay = DateTime(
+          appointment.year,
+          appointment.month,
+          appointment.day,
+        );
+
+        //Get Return Day
+        final returnDay = DateTime(
+          back.year,
+          back.month,
+          back.day,
+        );
+
+        //Check Availability
+        if(appointmentDay.isBefore(returnDay))
+        {
+          throw StateError(
+            'Mechanic unavailable on this date',
+          );
+        }
+      }
+
+      //Assign Mechanic
+      transaction.update(reference,
+      {
+        'status': RequestStatus.assigned.value,
+        'mechanicId': selectedMechanic.uid,
+        'mechanicName': selectedMechanic.fullName,
+        'mechanicPhone': selectedMechanic.phone,
+        'assignedAt': FieldValue.serverTimestamp(),
+      });
+    });
+  }
+
+
+  // هون بنتأكد انه الشخص اللي بده يعين الميكانيكي
+  // هو مانجر وحسابه فعال
+
+  // وبنتأكد انه الطلب لسا جديد
+  // وما مر موعده وما تعين عليه ميكانيكي
+
+  // وبنتأكد انه الميكانيكي حسابه فعال
+  // وانه متوفر بيوم الموعد
+
+  // استخدمنا Transaction عشان لو اثنين مانجر
+  // حاولوا يعينوا ميكانيكي لنفس الطلب
+  // ما يصير تعارض بينهم
+
+
   // MECHANIC JOBS SECTION
 
-  //Watch All Mechanic Jobs
+  //Watch Today's Mechanic Jobs
   Stream<List<ServiceRequest>> watchMechanicJobs()
   {
     return requests
@@ -116,13 +339,31 @@ class RequestService
         .snapshots()
         .map((snapshot)
     {
-      //Convert Documents to Service Requests and filter active jobs in memory
-      final jobs = snapshot.docs
-          .map((document) => ServiceRequest.fromMap(document.id, document.data()))
-          .where((job) =>
-              job.status == RequestStatus.assigned ||
-              job.status == RequestStatus.inProgress)
-          .toList();
+      //Get Current Date
+      final day = today;
+
+      //Convert Documents to Service Requests
+      final jobs = snapshot.docs.map((document)
+      {
+        return ServiceRequest.fromMap(
+          document.id,
+          document.data(),
+        );
+      }).where((job)
+      {
+        //Get Actual Request Status
+        final status = job.effectiveStatus;
+
+        //Keep Unfinished Jobs
+        if(status == RequestStatus.inProgress)
+        {
+          return true;
+        }
+
+        //Show Today's Assigned Jobs Only
+        return status == RequestStatus.assigned &&
+            job.preferredDay == day;
+      }).toList();
 
       //Sort Jobs
       jobs.sort((a, b)
@@ -144,41 +385,52 @@ class RequestService
   }
 
 
-// هون بنجيب الطلبات الخاصة بالميكانيكي
-// وبنعرض مواعيد اليوم والشغل اللي لسا ما خلصه
-// حتى لو بلش فيه باليوم اللي قبله
+  // هون بنجيب الطلبات الخاصة بالميكانيكي
+  // وبنعرض مواعيد اليوم والشغل اللي لسا ما خلصه
+  // حتى لو بلش فيه باليوم اللي قبله
 
-// وبنعطي الاولوية للشغل اللي بلش فيه
-// وبعدها بنرتب باقي المواعيد حسب الوقت
+  // وبنعطي الاولوية للشغل اللي بلش فيه
+  // وبعدها بنرتب باقي المواعيد حسب الوقت
+
+  // اما الطلبات اللي انتهى موعدها وما بلش فيها
+  // ما رح تظهر مع طلبات اليوم
 
 
   // HISTORY SECTION
 
-  //Watch Completed Mechanic Jobs
+  //Watch Completed and Overdue Mechanic Jobs
   Stream<List<ServiceRequest>> watchMechanicHistory()
   {
     return requests
         .where('mechanicId', isEqualTo: currentUserId)
-        .where(
-          'status',
-          isEqualTo: RequestStatus.completed.value,
-        )
         .snapshots()
         .map((snapshot)
     {
+      //Convert Documents to Service Requests
       final jobs = snapshot.docs.map((document)
       {
         return ServiceRequest.fromMap(
           document.id,
           document.data(),
         );
+      }).where((job)
+      {
+        //Get Actual Request Status
+        final status = job.effectiveStatus;
+
+        //Show Completed and Overdue Jobs
+        return status == RequestStatus.completed ||
+            status == RequestStatus.overdue;
       }).toList();
 
-      //Sort Completed Jobs From Newest to Oldest
+      //Sort Jobs From Newest to Oldest
       jobs.sort((a, b)
       {
-        final first = a.completedAt?.millisecondsSinceEpoch ?? 0;
-        final second = b.completedAt?.millisecondsSinceEpoch ?? 0;
+        final first =
+            a.completedAt ?? a.preferredAt;
+
+        final second =
+            b.completedAt ?? b.preferredAt;
 
         return second.compareTo(first);
       });
@@ -188,8 +440,11 @@ class RequestService
   }
 
 
-  // هون بنجيب كل الطلبات اللي خلصها الميكانيكي
-  // وبنعرض اخر طلب خلصه بالاول
+  // هون بنجيب الطلبات اللي خلصها الميكانيكي
+  // والطلبات اللي مر موعدها وما بلش فيها
+
+  // الطلب المكتمل بنرتبه حسب وقت الانتهاء
+  // والطلب المنتهي موعده بنرتبه حسب وقت الموعد
 
 
   // REQUEST DETAILS SECTION
@@ -202,19 +457,27 @@ class RequestService
         .snapshots()
         .map((document)
     {
+      //Get Request Information
       final data = document.data();
 
+      //Check Request
       if(data == null)
       {
         return null;
       }
 
+      //Convert Document to Service Request
       return ServiceRequest.fromMap(
         document.id,
         data,
       );
     });
   }
+
+
+  // هون بنجيب طلب واحد باستخدام ال ID تاعه
+  // وبنراقب اي تغيير بصير عليه بالفايربيس
+  // عشان تتحدث تفاصيل الطلب مباشرة
 
 
   // START SERVICE SECTION
@@ -242,13 +505,41 @@ class RequestService
       //Check Assigned Mechanic
       if(data['mechanicId'] != uid)
       {
-        throw StateError('This job is not assigned to you');
+        throw StateError(
+          'This job is not assigned to you',
+        );
+      }
+
+      //Convert Document to Service Request
+      final request = ServiceRequest.fromMap(
+        document.id,
+        data,
+      );
+
+      //Check Overdue Request
+      if(request.isOverdue)
+      {
+        throw StateError(
+          'This appointment is overdue',
+        );
+      }
+
+      //Check Appointment Date
+      if(request.preferredDay != today)
+      {
+        throw StateError(
+          'You can only start this job on its appointment day',
+        );
       }
 
       //Check Request Status
-      if(data['status'] != RequestStatus.assigned.value || data['startedAt'] != null)
+      if(request.status != RequestStatus.assigned ||
+          request.startedAt != null ||
+          request.completedAt != null)
       {
-        throw StateError('This job cannot be started');
+        throw StateError(
+          'This job cannot be started',
+        );
       }
 
       //Update Request Status
@@ -263,6 +554,13 @@ class RequestService
 
   // هون بنتأكد انه الطلب تابع للميكانيكي
   // وانه لسا ما بلش فيه
+
+  // وبنتأكد انه موعد الطلب هو اليوم
+  // وانه الطلب مش منتهي موعده
+
+  // عشان الميكانيكي ما يقدر يبلش شغل
+  // قبل يوم الموعد او بعد ما يمر يوم الموعد
+
   // وبعدين بنسجل وقت بداية الشغل من الفايربيس
 
 
@@ -291,13 +589,19 @@ class RequestService
       //Check Assigned Mechanic
       if(data['mechanicId'] != uid)
       {
-        throw StateError('This job is not assigned to you');
+        throw StateError(
+          'This job is not assigned to you',
+        );
       }
 
       //Check Request Status
-      if(data['status'] != RequestStatus.inProgress.value || data['startedAt'] == null || data['completedAt'] != null)
+      if(data['status'] != RequestStatus.inProgress.value ||
+          data['startedAt'] == null ||
+          data['completedAt'] != null)
       {
-        throw StateError('This job is not in progress');
+        throw StateError(
+          'This job is not in progress',
+        );
       }
 
       //Complete Request
@@ -313,4 +617,8 @@ class RequestService
   // هون بنحول حالة الطلب لمكتمل
   // وبنسجل وقت انتهاء الخدمة
   // عشان نقدر نحسب مدة الشغل بعدين
+
+  // ما بنفحص تاريخ الموعد هون
+  // عشان لو الميكانيكي بلش شغل اليوم
+  // وما خلصه بقدر يكمله باليوم الثاني
 }

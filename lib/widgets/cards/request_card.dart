@@ -242,7 +242,7 @@ class RequestCard extends StatelessWidget
                   //Request Status
                   StatusChip
                   (
-                    status: request.status.value,
+                    status: request.effectiveStatus.value,
                   ),
                 ],
               ),

@@ -116,4 +116,72 @@ class ServiceRequest {
       'completedAt': completedAt,
     };
   }
+
+   // OVERDUE SECTION
+
+  //Check if Request is Overdue
+  bool get isOverdue
+  {
+    //Already Overdue
+    if(status == RequestStatus.overdue)
+    {
+      return true;
+    }
+
+    //Check Request Status
+    if(status != RequestStatus.newRequest &&
+        status != RequestStatus.assigned)
+    {
+      return false;
+    }
+
+    //Check if Service Already Started
+    if(startedAt != null || completedAt != null)
+    {
+      return false;
+    }
+
+    //Get Current Date
+    final now = DateTime.now();
+
+    final today = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    );
+
+    //Get Appointment Date
+    final appointment = preferredAt.toDate();
+
+    final appointmentDay = DateTime(
+      appointment.year,
+      appointment.month,
+      appointment.day,
+    );
+
+    //Check if Appointment Date Has Passed
+    return appointmentDay.isBefore(today);
+  }
+
+
+  //Get Actual Request Status
+  RequestStatus get effectiveStatus
+  {
+    if(isOverdue)
+    {
+      return RequestStatus.overdue;
+    }
+
+    return status;
+  }
+
+
+  // هون بنتأكد اذا موعد الطلب مر
+  // والميكانيكي لسا ما بلش بالخدمة
+
+  // اذا مر يوم الموعد بنعتبر الطلب overdue
+  // وبصير لازم العميل يعمل طلب جديد
+
+  // اما اذا الميكانيكي بلش بالخدمة
+  // بنخليه يكملها حتى لو تغير اليوم
 }

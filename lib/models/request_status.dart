@@ -4,7 +4,8 @@ enum RequestStatus {
   newRequest('new'),
   assigned('assigned'),
   inProgress('in_progress'),
-  completed('completed');
+  completed('completed'),
+  overdue('overdue');
 
   //the status value stored in the firebase
   final String value;
