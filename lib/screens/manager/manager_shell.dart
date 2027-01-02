@@ -197,10 +197,7 @@ class _ManagerShellState extends State<ManagerShell>
               const TeamScreen(),
 
               //Services Screen
-              //TEMPORARY
-              const Center(
-                child: Text("Services"),
-              ),
+              const ManageServicesScreen(),
             ],
           ),
 
