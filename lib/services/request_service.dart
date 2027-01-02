@@ -64,43 +64,84 @@ class RequestService
   // الموجودة داخل الفايربيس
   // YYYY-MM-DD
 
+  // MANAGER REQUESTS SECTION
+
+  //Watch All Requests
+  Stream<List<ServiceRequest>> watchRequests()
+  {
+    return requests
+        .snapshots()
+        .map((snapshot)
+    {
+      //Convert Documents to Service Requests
+      final allRequests = snapshot.docs.map((document)
+      {
+        return ServiceRequest.fromMap(
+          document.id,
+          document.data(),
+        );
+      }).toList();
+
+      //Sort Requests From Newest to Oldest
+      allRequests.sort((a, b)
+      {
+        final first =
+            a.createdAt?.millisecondsSinceEpoch ?? 0;
+
+        final second =
+            b.createdAt?.millisecondsSinceEpoch ?? 0;
+
+        return second.compareTo(first);
+      });
+
+      return allRequests;
+    });
+  }
+
+
+  // هون بنجيب كل الطلبات الموجودة بالفايربيس
+  // وبنحول كل document لاوبجكت من ServiceRequest
+  // وبنرتب الطلبات من الاجدد للاقدم
+
+  // استخدمنا Stream عشان اي طلب جديد
+  // يظهر عند المانجر مباشرة بدون ما يعمل refresh
 
   // MECHANIC JOBS SECTION
 
-//Watch All Mechanic Jobs
-Stream<List<ServiceRequest>> watchMechanicJobs()
-{
-  return requests
-      .where('mechanicId', isEqualTo: currentUserId)
-      .snapshots()
-      .map((snapshot)
+  //Watch All Mechanic Jobs
+  Stream<List<ServiceRequest>> watchMechanicJobs()
   {
-    //Convert Documents to Service Requests and filter active jobs in memory
-    final jobs = snapshot.docs
-        .map((document) => ServiceRequest.fromMap(document.id, document.data()))
-        .where((job) =>
-            job.status == RequestStatus.assigned ||
-            job.status == RequestStatus.inProgress)
-        .toList();
-
-    //Sort Jobs
-    jobs.sort((a, b)
+    return requests
+        .where('mechanicId', isEqualTo: currentUserId)
+        .snapshots()
+        .map((snapshot)
     {
-      //Prioritize Active Jobs
-      if(a.status != b.status)
+      //Convert Documents to Service Requests and filter active jobs in memory
+      final jobs = snapshot.docs
+          .map((document) => ServiceRequest.fromMap(document.id, document.data()))
+          .where((job) =>
+              job.status == RequestStatus.assigned ||
+              job.status == RequestStatus.inProgress)
+          .toList();
+
+      //Sort Jobs
+      jobs.sort((a, b)
       {
-        return a.status == RequestStatus.inProgress
-            ? -1
-            : 1;
-      }
+        //Prioritize Active Jobs
+        if(a.status != b.status)
+        {
+          return a.status == RequestStatus.inProgress
+              ? -1
+              : 1;
+        }
 
-      //Sort by Appointment Time
-      return a.preferredAt.compareTo(b.preferredAt);
+        //Sort by Appointment Time
+        return a.preferredAt.compareTo(b.preferredAt);
+      });
+
+      return jobs;
     });
-
-    return jobs;
-  });
-}
+  }
 
 
 // هون بنجيب الطلبات الخاصة بالميكانيكي
