@@ -22,6 +22,7 @@ import '../../models/request_status.dart';
 
 import '../../widgets/status_chip.dart';
 import '../../widgets/buttons/round_icon_button.dart';
+import 'job_screen.dart';
 
 //_________________________IMPORTS_________________________
 
@@ -300,24 +301,36 @@ class _MyJobsScreenState extends State<MyJobsScreen>
                   NextUpCard(
                     job: firstJob,
                     onTap: () {
-                      // Action when tapping the job
+                      // Navigate to Screen 15 (JobScreen) when tapping the priority job card
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => JobScreen(requestId: firstJob.id),
+                        ),
+                      );
                     },
                   ),
-                  if(laterJobs.isNotEmpty) SizedBox(height: 24),
+                  if(laterJobs.isNotEmpty) const SizedBox(height: 24),
                 ],
 
                 //Later Today Section (Remaining Jobs)
                 if(laterJobs.isNotEmpty) ...[
-                  SectionLabel(title: 'LATER TODAY'),
-                  SizedBox(height: 10),
+                  const SectionLabel(title: 'LATER TODAY'),
+                  const SizedBox(height: 10),
                   for(final job in laterJobs) ...[
                     JobRow(
                       job: job,
                       onTap: () {
-                        // Action when tapping the job
+                        // Navigate to Screen 15 (JobScreen) when tapping any later job row
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => JobScreen(requestId: job.id),
+                          ),
+                        );
                       },
                     ),
-                    SizedBox(height: 8),
+                    const SizedBox(height: 8),
                   ],
                 ],
               ],

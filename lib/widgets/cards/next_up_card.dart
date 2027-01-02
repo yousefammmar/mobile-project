@@ -31,9 +31,10 @@ class NextUpCard extends StatelessWidget
         // Section Heading
         const SectionLabel(title: 'NEXT UP'),
         const SizedBox(height: 10),
-        // Next Job Card
+        // Next Job Card (Black background card for the top priority task)
         Card(
           clipBehavior: Clip.antiAlias,
+          color: AppColors.ink,
           child: InkWell(
             onTap: onTap,
             child: Padding(
@@ -46,19 +47,25 @@ class NextUpCard extends StatelessWidget
                       // Service Icon Tile
                       ServiceIconTile(serviceKey: job.serviceIcon, size: 48),
                       const SizedBox(width: 12),
-                      // Service and Customer Name
+                      // Service and Customer Name (Larger bold white title on black card)
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               job.serviceName,
-                              style: AppTextStyles.title,
+                              style: AppTextStyles.title.copyWith(
+                                color: AppColors.white,
+                                fontSize: 22,
+                                fontWeight: FontWeight.w900,
+                              ),
                             ),
                             const SizedBox(height: 2),
                             Text(
                               job.customerName,
-                              style: AppTextStyles.small,
+                              style: AppTextStyles.small.copyWith(
+                                color: Colors.white70,
+                              ),
                             ),
                           ],
                         ),
@@ -69,7 +76,7 @@ class NextUpCard extends StatelessWidget
                   ),
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 14),
-                    child: Divider(height: 1),
+                    child: Divider(height: 1, color: Colors.white24),
                   ),
                   // Time, Car and Arrow Button
                   Row(
@@ -77,18 +84,18 @@ class NextUpCard extends StatelessWidget
                     children: [
                       Row(
                         children: [
-                          const Icon(Icons.access_time, size: 16, color: AppColors.toggleGrey),
+                          const Icon(Icons.access_time, size: 16, color: Colors.white70),
                           const SizedBox(width: 6),
                           Text(
                             DateFormatter.appointmentTime(job.preferredAt.toDate()),
-                            style: AppTextStyles.small,
+                            style: AppTextStyles.small.copyWith(color: Colors.white70),
                           ),
                           const SizedBox(width: 16),
-                          const Icon(Icons.directions_car_outlined, size: 16, color: AppColors.toggleGrey),
+                          const Icon(Icons.directions_car_outlined, size: 16, color: Colors.white70),
                           const SizedBox(width: 6),
                           Text(
                             '${job.vehicle.make} ${job.vehicle.model}',
-                            style: AppTextStyles.small,
+                            style: AppTextStyles.small.copyWith(color: Colors.white70),
                           ),
                         ],
                       ),
@@ -96,6 +103,8 @@ class NextUpCard extends StatelessWidget
                         icon: Icons.arrow_forward_ios,
                         onPressed: onTap,
                         tooltip: 'Open job',
+                        backgroundColor: AppColors.white,
+                        iconColor: AppColors.ink,
                         size: 36,
                         iconSize: 16,
                       ),
